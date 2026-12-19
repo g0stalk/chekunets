@@ -34,10 +34,12 @@ main{width:fit-content;gap:var(--gap);min-height:calc(100dvh - 75px);padding:16p
 .tile.side:not(.corner) .caption{flex:1}
 .tile.side:not(.corner) b{font-size:1.84cqw}
 .tile.side:not(.corner) small{font-size:1.56cqw}
-.tile.side[data-i="13"] b{font-size:1.62cqw}
+.tile.side[data-i="13"] .caption{height:100%;gap:.25cqh}
+.tile.side[data-i="13"] .caption b{font-size:min(1.82cqw,2.02cqh);line-height:1}
+.tile.side[data-i="13"] .caption small{font-size:min(1.66cqw,2.03cqh);line-height:1}
 .tile.side[data-i="32"] .caption{gap:.14cqh;height:100%}
-.tile.side[data-i="32"] .caption b{font-size:min(1.78cqw,1.77cqh);line-height:1}
-.tile.side[data-i="32"] .caption small{font-size:min(1.65cqw,1.8cqh);line-height:1}
+.tile.side[data-i="32"] .caption b{font-size:min(1.78cqw,1.72cqh);line-height:1}
+.tile.side[data-i="32"] .caption small{font-size:min(1.65cqw,1.75cqh);line-height:1}
 .tile.city{background:linear-gradient(to bottom,var(--group) 0 1.06cqw,#fffdf6 1.06cqw);padding-top:1.06cqw;gap:0}
 .photo{height:54%;width:100%;overflow:hidden;flex-shrink:0}.photo img{width:100%;height:100%;object-fit:cover;pointer-events:none}
 .tile:is([data-i="22"],[data-i="26"]) .photo{height:47%}
@@ -268,4 +270,12 @@ dialog:has(.zoomScroll) .dialogtitle{margin:0 3px 12px}
  .result{font-size:13px}.turnname{gap:6px}.turnname .pawn{width:26px}
  .tile b{font-size:1.98cqw}.tile small{font-size:1.75cqw}
  .tile.side:not(.corner) b{font-size:2cqw}.tile.side:not(.corner) small{font-size:1.73cqw}
+}
+
+/* Compact landscape boards have less height per line, including in the zoom dialog. */
+
+@container (aspect-ratio > 1.15) {
+ .tile.side.city:not([data-i="32"]) .caption{gap:.26cqw}
+ .tile.side.city:not([data-i="32"]) b{font-size:min(1.86cqw,2.42cqh)}
+ .tile.side.city:not([data-i="32"]) small{font-size:min(1.56cqw,2.07cqh)}
 }
