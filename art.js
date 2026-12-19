@@ -39,7 +39,7 @@ function symbol(k){return '<svg aria-hidden="true" viewBox="0 0 48 48" fill="cur
 let serial=0;
 function pawn(color){
  const c=pawnColors[color],id='p'+(++serial);
- return `<svg class="pawn" style="color:${c}" viewBox="0 0 52 64" aria-hidden="true">
+ return `<svg class="pawn" data-piece="${color}" style="color:${c}" viewBox="0 0 52 64" aria-hidden="true">
  <defs>
  <linearGradient id="${id}a"><stop stop-color="#000" stop-opacity=".26"/><stop offset=".23" stop-color="#fff" stop-opacity=".3"/><stop offset=".51" stop-color="#fff" stop-opacity=".01"/><stop offset=".83" stop-opacity=".22"/><stop offset="1" stop-opacity=".44"/></linearGradient>
  <radialGradient id="${id}b" cx=".28" cy=".2" r=".83"><stop stop-color="white" stop-opacity=".6"/><stop offset=".5" stop-color="white" stop-opacity="0"/><stop offset=".85" stop-opacity=".14"/><stop offset="1" stop-opacity=".34"/></radialGradient>
@@ -52,7 +52,16 @@ function pawn(color){
  <circle cx="26" cy="15.7" r="14" fill="${c}"/><circle cx="26" cy="15.7" r="14" fill="url(#${id}b)"/>
  <ellipse cx="21" cy="9" rx="4.3" ry="2.5" transform="rotate(-32 21 9)" fill="#fff" opacity=".53"/></svg>`
 }
-function die(n){return '<div class="die">'+[...Array(9)].map((_,i)=>'<i class="'+(['','4','08','048','0268','02468','023568'][n].includes(i)?'dot':'')+'"></i>').join('')+'</div>'}
+const pips=['','4','08','048','0268','02468','023568'];
+function die(n){
+ // Opposite faces add up to seven. The front is always the server's result.
+ const [right,top]=[[0,0],[2,3],[6,3],[2,6],[2,1],[1,3],[5,3]][n];
+ const faces=[n,right,7-n,7-right,top,7-top].map(value=>{
+  const dots=Array.from({length:9},(_,i)=>pips[value].includes(i)?'<i class="dot"></i>':'<i></i>');
+  return '<span class="face">'+dots.join('')+'</span>';
+ });
+ return '<div class="die"><div class="cube">'+faces.join('')+'</div></div>';
+}
 function stack(k){
  return `<button data-do="deck" data-k="${k}" class="stack ${k}"><span>${symbol(k)}<b>${k==='event'?'Событие':'Городской<br>фонд'}</b></span></button>`
 }
@@ -68,7 +77,7 @@ function boardHTML(s){
   const i=t.i,col=i<=10?11-i:i<=20?1:i<=30?i-19:11,row=i<=10?11:i<=20?21-i:i<=30?1:i-29;
   const side=col===1||col===11,corner=i%10===0,city=t.kind==='city',l=s?.lots[i];
   const visitors=active?s.players.filter(p=>!p.out&&p.pos===i):[];
-  let title=({'Санкт-Петербург':'Санкт-<br>Петербург','Петропавловск':'Петропав-<br>ловск','Электростанция':'Электро-<br>станция','Лос-Анджелес':'Лос-<br>Анджелес','Городской фонд':'Городской<br>фонд','Морской порт':'Морской<br>порт','В изолятор':'В изолятор'})[t.name]||t.name;
+  let title=({'Санкт-Петербург':'Санкт-<br>Петербург','Петропавловск':'Петро-<br>павловск','Электростанция':'Электро-<br>станция','Лос-Анджелес':'Лос-<br>Анджелес','Городской фонд':'Городской<br>фонд','Морской порт':'Морской<br>порт','В изолятор':'В изолятор'})[t.name]||t.name;
   return `<button data-do="tile" data-i="${i}" class="tile ${side?'side':''} ${corner?'corner':''} ${t.kind} ${l?.m?'mortgaged':''} ${active&&i===current(s).pos?'landed':''}" style="grid-area:${row}/${col};--group:${colors[t.group]||'#fff9ec'}" title="${t.name} · ${t.price?money(t.price):'Подробнее'}">
    ${city?'<div class="photo"><img alt="" src="'+asset('city'+t.id+'.webp')+'"></div>':symbol(t.kind)}
    <div class="caption"><b>${title}</b>${t.price?'<small>'+money(t.price)+'</small>':i===0?'<small>+20 000 ₸</small>':i===10?'<small>В гостях</small>':''}</div>

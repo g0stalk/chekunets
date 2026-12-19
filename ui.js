@@ -24,17 +24,18 @@ const btn=(a,txt,cls='secondary',extra='')=>`<button type="button" class="${cls}
 const ib=(a,k,title)=>btn(a,icon(k),'',`title="${title}" aria-label="${title}"`);
 const cmd=(a,txt,cls='primary',more='')=>btn('cmd',txt,cls,'data-cmd="'+a+'" '+more);
 function nav(){
- $('#nav').innerHTML=btn('help',icon('book')+'<span>Как играть</span>','help')+ib('sound',sound?'sound':'mute',sound?'Выключить звук':'Включить звук')+ib('full','expand','На весь экран')+(S?ib('menu','menu','Меню партии'):'');
+ $('#nav').innerHTML=btn('help',icon('book')+'<span>Как играть</span>','help')+ib('sound',sound?'sound':'mute',sound?'Выключить звук':'Включить звук')+ib('zoom','zoom','Увеличить поле')+ib('full','expand','На весь экран')+(S?ib('menu','menu','Меню партии'):'');
 }
 function modal(title,content){
  dialog.innerHTML='<div class="between dialogtitle"><h2>'+esc(title)+'</h2>'+btn('close',icon('close'),'x','aria-label="Закрыть"')+'</div><div class="col">'+content+'</div><div class="error" role="alert"></div>';
  if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
 }
-function render(animated=false){
+function render(){
+ stopMotion();
  dialog.close();nav();
  board.innerHTML=boardHTML(S);
  document.body.classList.toggle('playing',!!S&&S.phase!=='lobby');
- if(animated){board.querySelector('.dice').classList.add('rolling');tick(true)}
+ fitLabels(board);
  if(!S&&!link)home();
  else if(!S||S.phase==='lobby')waiting();
  else gameUI();
@@ -220,6 +221,7 @@ function menu(){
 }
 async function handle(b){
  const a=b.dataset.do,i=Number(b.dataset.i);
+ if(motion&&!['sound','full'].includes(a))render();
  switch(a){
  case 'create':case 'join':nickname=$('#name').value;invite=codeFrom($('#code')?.value||'');tab=a;home();break;
  case 'pick':color=i;$('.picker').outerHTML=picker();break;
@@ -258,6 +260,14 @@ async function handle(b){
  }
  case 'help':rules();break;
  case 'sound':sound=!sound;storage.set('sound',sound);nav();if(sound)tick();break;
+ case 'zoom':{
+  modal('Игровое поле','<div class="zoomScroll"><div class="frame"><div class="board">'+boardHTML(S)+'</div></div></div>');
+  const scroller=$('.zoomScroll'),target=scroller.querySelector('.landed')||scroller.querySelector('.start');
+  fitLabels(scroller.querySelector('.board'));
+  const r=target.getBoundingClientRect(),box=scroller.getBoundingClientRect();
+  scroller.scrollTo(r.left-box.left+(r.width-box.width)/2,r.top-box.top+(r.height-box.height)/2);
+  break
+ }
  case 'full':if(document.fullscreenElement)await document.exitFullscreen();else if(document.documentElement.requestFullscreen)await document.documentElement.requestFullscreen();else notify('Используйте полноэкранный режим браузера');break;
  case 'menu':menu();break;
  case 'leave':case 'finish':{
@@ -282,14 +292,182 @@ document.addEventListener('submit',async e=>{
 });
 window.addEventListener('online',()=>{if(link&&!online)statusLine()});
 window.addEventListener('pagehide',()=>{if(S)persist()});
-render();
 
-function animateSteps({player,start,steps}){
- if(typeof matchMedia==='undefined'||matchMedia('(prefers-reduced-motion: reduce)').matches)return;
- const count=Math.abs(steps), delay=Math.min(105,1350/count);
- for(let i=1;i<=count;i++){
-  const t=(start+i*Math.sign(steps)+40)%40;
-  const cell=board.querySelector('.tile[data-i="'+t+'"]');
-  if(cell)cell.animate([{boxShadow:'inset 0 0 0 0 transparent'},{boxShadow:'inset 0 0 0 4px '+pawnColors[S.players[player].color],filter:'brightness(1.13)'},{boxShadow:'inset 0 0 0 0 transparent'}],{duration:delay*2.7,delay:i*delay+130})
+// Preserve a common type size. Only condense a label if its longest line needs it.
+function fitLabels(root){
+ if(!root?.querySelectorAll||!root.clientWidth)return;
+ const labels=[...root.querySelectorAll('.caption > *')];
+ const scales=labels.map(el=>Math.min(1,(el.parentElement.clientWidth-1)/Math.max(1,el.offsetWidth)));
+ labels.forEach((el,i)=>el.style.transform=scales[i]<1?'scaleX('+scales[i]+')':'');
+}
+function refit(){
+ fitLabels(board);
+ if(dialog.open)fitLabels($('.zoomScroll .board'));
+}
+if(typeof ResizeObserver!=='undefined')new ResizeObserver(refit).observe(board);
+document.fonts?.ready.then(refit);
+document.fonts?.addEventListener('loadingdone',refit);
+
+let motion=null,noticeTimer;
+const quietMotion=()=>typeof matchMedia==='undefined'||matchMedia('(prefers-reduced-motion: reduce)').matches;
+function stopMotion(){
+ if(!motion)return;
+ const m=motion;
+ motion=null;
+ for(const animation of m.animations)animation.cancel();
+ panel.inert=board.inert=false;
+ board.classList.remove('inMotion');
+}
+function animatePart(m,el,frames,options){
+ const a=el.animate(frames,options);
+ m.animations.push(a);
+ return a.finished.catch(()=>{});
+}
+function motionPath(before,next){
+ const trace=next.steps,from=current(before),to=next.players[before.turn];
+ if(!to||to.out||from.id!==to.id)return [];
+ const path=[];
+ if(trace&&trace.start===from.pos&&trace.player===before.turn){
+  for(let i=1;i<=Math.abs(trace.steps);i++)path.push((from.pos+i*Math.sign(trace.steps)+40)%40);
+ }else if(!from.jail&&to.jail&&to.pos===10){
+  // Landing on 30 ends at 10. A third double or a direct card skips that stop.
+  const length=next.rolls>before.rolls?sum(next):before.card===31?3:before.card===26?-2:0;
+  if(!(before.doubles===2&&before.phase==='roll'&&next.dice[0]===next.dice[1])&&(from.pos+length+40)%40===30){
+   for(let i=1;i<=Math.abs(length);i++)path.push((from.pos+i*Math.sign(length)+40)%40);
+  }
+  path.push(10);
+ }
+ if(path.at(-1)!==to.pos&&from.pos!==to.pos)return [to.pos];
+ return path;
+}
+function announceTurn(before,next){
+ if(next.phase==='lobby'||next.phase==='won')return;
+ const first=before?.phase==='lobby'||(!before&&next.local&&next.rolls===0);
+ const extra=(before?.phase==='end'&&before.extra&&next.phase==='roll')||
+  (before?.phase==='card'&&next.phase==='bonus');
+ if(!first&&!extra&&(!before||before.turn===next.turn))return;
+ const p=current(next),mine=!next.local&&allowed(next.turn);
+ const label=extra?'Ещё один бросок':mine?'Ваш ход':first?'Первый ход':'Сейчас ходит';
+ const bar=document.createElement('div');
+ bar.className='turnBanner';bar.style.setProperty('--player',pawnColors[p.color]);
+ bar.innerHTML=pawn(p.color)+'<div><span>'+label+'</span><strong>'+esc(p.name)+'</strong></div>';
+ board.querySelector('.middle').append(bar);
+ $('#turnStatus').textContent=label+' · '+p.name;
+ const turn=panel.querySelector('.turn');
+ turn?.classList.add('turnIn');
+ clearTimeout(noticeTimer);
+ noticeTimer=setTimeout(()=>{bar.remove();turn?.classList.remove('turnIn')},2150);
+}
+function presentChange(before,next){
+ const consecutive=before&&next.rev===before.rev+1&&before.phase!=='lobby'&&before.phase!=='won';
+ const rolled=consecutive&&next.rolls===before.rolls+1;
+ const path=consecutive?motionPath(before,next):[];
+ if(!motion&&(rolled||path.length)&&!quietMotion()&&!document.hidden&&board.animate){
+  playChange(before,next,rolled,path);
+ }else{
+  render();
+  if(!document.hidden&&typeof document.createElement==='function')announceTurn(before,next);
  }
 }
+async function playChange(before,next,rolled,path){
+ const m=motion={animations:[]};
+ try{
+  dialog.close();
+  panel.inert=board.inert=true;
+  const player=current(before),turn=panel.querySelector('.turn');
+  turn.classList.add('showProgress');
+  const progress=document.createElement('div');
+  progress.className='progress';
+  progress.innerHTML=pawn(player.color)+'<strong>'+esc(player.name)+'</strong><span></span>';
+  turn.append(progress);
+  const label=progress.querySelector('span');
+  if(rolled){
+   label.textContent='Бросает кубики…';
+   await rollCubes(m,next.dice);
+   if(m!==motion)return;
+   tick(true);
+   label.textContent=next.dice.join(' + ')+' = '+sum(next);
+  }
+  if(path.length){
+   if(!rolled)label.textContent='Перемещает фишку…';
+   await walk(m,player,next,path);
+   if(m!==motion)return;
+   tick();
+  }
+ }catch(err){
+  console.warn('Не удалось показать ход',err);
+ }finally{
+  if(motion===m){render();announceTurn(before,next)}
+ }
+}
+function rollCubes(m,values){
+ const holder=board.querySelector('.dice');
+ holder.innerHTML=values.map(die).join('');
+ holder.setAttribute('aria-label','Бросок кубиков');
+ return Promise.all([...holder.querySelectorAll('.die')].map((die,i)=>{
+  const sign=i?1:-1,duration=i?1500:1390;
+  const timing={duration,delay:75*i,fill:'both'};
+  const spin=(x,y,z)=>'rotateX('+x+'deg) rotateY('+(sign*y)+'deg) rotateZ('+(sign*z)+'deg)';
+  animatePart(m,die.querySelector('.cube'),[
+   {transform:spin(-730,535,-186),easing:'cubic-bezier(.27,.18,.55,.88)'},
+   {offset:.67,transform:spin(-76,58,-23),easing:'ease-out'},
+   {offset:.85,transform:spin(3,-9,4),easing:'ease-in-out'},
+   {transform:spin(-10,6,0)}
+  ],timing);
+  const position=(x,y)=>sign*x+'cqw '+y+'cqw';
+  return animatePart(m,die,[
+   {translate:position(0,0),easing:'ease-out'},
+   {offset:.29,translate:position(1.7,-8-i*1.1),easing:'ease-in'},
+   {offset:.63,translate:position(1.1,.2),easing:'ease-out'},
+   {offset:.76,translate:position(.6,-2.1),easing:'ease-in'},
+   {offset:.88,translate:position(.2,.1),easing:'ease-out'},
+   {offset:.94,translate:position(.1,-.38),easing:'ease-in'},
+   {translate:position(0,0)}
+  ],timing);
+ }));
+}
+
+async function walk(m,player,next,path){
+ const selector='.guests [data-piece="'+player.color+'"]';
+ const area=board.getBoundingClientRect();
+ const point=el=>{
+  const r=el.getBoundingClientRect();
+  return {x:(r.left+r.width/2-area.left)*100/area.width,y:(r.top+r.height/2-area.top)*100/area.height,size:r.height*100/area.width};
+ };
+ const start=point(board.querySelector(selector));
+ board.classList.add('inMotion');
+ board.innerHTML=boardHTML(next);fitLabels(board);
+ const destination=board.querySelector(selector);
+ const end=point(destination);
+ destination.style.visibility='hidden';
+ const piece=document.createElement('div');
+ piece.className='traveler';
+ piece.innerHTML=pawn(player.color);
+ board.append(piece);
+ const cells=path.map(i=>board.querySelector('[data-i="'+i+'"]'));
+ const points=[start,...cells.slice(0,-1).map(cell=>point(cell.querySelector('.photo')||cell)),end];
+ const frames=[];
+ let elapsed=0;
+ const step=Math.min(275,4200/path.length);
+ for(let i=0;i<path.length;i++){
+  const a=points[i],b=points[i+1],last=i===path.length-1;
+  const jump=Math.hypot(b.x-a.x,b.y-a.y)>21;
+  const duration=jump?700:step*(last?1.18:1);
+  // Sample an arc between actual cell centers. Endpoints also account for shared spaces.
+  for(let k=i?1:0;k<=16;k++){
+   const t=k/16,arc=4*t*(1-t),u=t+.45*t*(1-t)*(2*t-1);
+   const x=a.x+(b.x-a.x)*u,y=a.y+(b.y-a.y)*u-arc*(jump?8:1.55);
+   const scale=(i===0?Math.min(1,start.size/5.3)+(1-Math.min(1,start.size/5.3))*Math.min(1,t*3):1)
+    *(last?1+(end.size/5.3-1)*Math.max(0,3*t-2):1);
+   const tilt=Math.sign(b.x-a.x)*arc*7;
+   frames.push({offset:elapsed+duration*t,transform:'translate3d('+x+'cqw,'+y+'cqh,0) translate(-50%,-50%) rotate('+tilt+'deg) scale('+scale*(1+.08*arc)+')'});
+  }
+  elapsed+=duration;
+  const glow='inset 0 0 0 .45cqw '+pawnColors[player.color];
+  animatePart(m,cells[i],[{boxShadow:'inset 0 0 0 0 transparent'},{boxShadow:glow,filter:'brightness(1.13)',offset:.33},{boxShadow:'inset 0 0 0 0 transparent'}],{delay:elapsed-135,duration:410});
+ }
+ frames.forEach(f=>f.offset/=elapsed);
+ await animatePart(m,piece,frames,{duration:elapsed,fill:'both'});
+}
+document.addEventListener('visibilitychange',()=>{if(document.hidden&&motion)render()});
+render();

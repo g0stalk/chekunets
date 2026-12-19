@@ -12,9 +12,9 @@ function persist(){
  storage.set('recent',{room,local:S.local,host,phase:S.phase});
 }
 function update(next){
- const anim=S&&S.rolls!==next.rolls;
- const moving=S&&S.rev+1===next.rev&&next.steps;
- S=next;persist();render(anim);if(moving)animateSteps(moving);
+ const before=S;
+ S=next;persist();
+ presentChange(before,next);
 }
 function getToken(){
  return Array.from(crypto.getRandomValues(new Uint8Array(24)),b=>b.toString(16).padStart(2,'0')).join('');
@@ -70,6 +70,7 @@ async function submitOnline(session,action){
  }finally{if(session===link)pending=false}
 }
 function submit(a){
+ if(motion)return;
  if(S.local){
   const p=a.cmd==='cancel'?S.trade.from:actor(S);
   const next=structuredClone(S);act(next,p,a);next.rev++;update(next);return;

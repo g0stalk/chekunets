@@ -77,6 +77,37 @@ test('Client loads room link, table, cards and dice from the supplied data',()=>
  vm.runInContext("act(S,0,{cmd:'start'});render();",context);
  assert.match(nodes.get('#panel').innerHTML,/Бросить кубики/);
  assert.equal(Object.keys(require('./images.json')).length,86);
+ const run=source=>vm.runInContext(source,context);
+ for(let n=1;n<=6;n++){
+  const cube=run('die('+n+')');
+  const dots=cube.split('<span class="face">').slice(1).map(face=>face.split('class="dot"').length-1);
+  assert.equal(dots[0],n);
+  assert.deepEqual([...dots].sort(),[1,2,3,4,5,6]);
+  assert.equal(dots[0]+dots[2],7);
+  assert.equal(dots[1]+dots[3],7);
+  assert.equal(dots[4]+dots[5],7);
+ }
+ const route=(start,steps)=>{
+  const before=run('structuredClone(S)');
+  before.players[0].pos=start;
+  const after=structuredClone(before);
+  after.steps={player:0,start,steps};
+  after.players[0].pos=(start+steps+40)%40;
+  context.before=before;context.after=after;
+  return Array.from(run('motionPath(before,after)'));
+ };
+ assert.deepEqual(route(38,5),[39,0,1,2,3]);
+ assert.deepEqual(route(1,-2),[0,39]);
+ assert.deepEqual(route(9,3),[10,11,12]);
+ assert.equal(route(12,37).length,37);
+ route(25,5);
+ run('after.steps=null;after.players[0].pos=10;after.players[0].jail=1;after.rolls++;after.dice=[3,2]');
+ assert.deepEqual(Array.from(run('motionPath(before,after)')),[26,27,28,29,30,10]);
+ run('after.dice=[2,2];before.doubles=2');
+ assert.deepEqual(Array.from(run('motionPath(before,after)')),[10]);
+ run('before.players[0].pos=10;before.players[0].jail=1;after.players[0].jail=2');
+ assert.deepEqual(Array.from(run('motionPath(before,after)')),[]);
+
 });
 test('HTTP handler serves the board, assets and multiplayer requests',async t=>{
  const app=buildService(':memory:'),server=makeServer(app);t.after(()=>{server.close();app.close()});
