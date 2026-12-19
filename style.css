@@ -14,7 +14,7 @@ header{height:74px;background:#ffffffba;border-bottom:1px solid #163b321a}
 .brand{font-family:"Arial Black","Segoe UI",Arial,sans-serif;letter-spacing:1px;font-weight:1000;font-size:23px;display:flex;align-items:center;gap:10px;color:#045348}
 .brand svg{height:43px}nav{display:flex;gap:9px;align-items:center}nav button,.small,.sub,.quit{border-radius:11px;font-size:14px;padding:10px;font-weight:600}
 nav button:hover,.small:hover,.sub:hover,.quit:hover{background:#e8f1eb}nav .help{margin-right:9px}nav button:not(.help){border:1px solid var(--line);background:#ffffff80}nav button:not(.help):hover{background:#edf5ee}
-main{width:fit-content;gap:var(--gap);min-height:calc(100dvh - 74px);padding:16px 0 22px}
+main{width:fit-content;gap:var(--gap);min-height:calc(100dvh - 75px);padding:16px 0 21px}
 #table{width:var(--size);height:var(--height);position:relative;flex-shrink:0}
 .frame{padding:.91%;width:100%;height:100%;background:#124b41;border-radius:2.55%/2.55%;box-shadow:0 2px 0 #37675d inset,0 4px 0 #073a31,0 7px 8px #2c463632,0 21px 42px -10px #1e413742;position:relative}
 .frame:before{content:'';position:absolute;inset:.48%;border-radius:2%/2%;border:1px solid #e2bd77a8;pointer-events:none}
@@ -34,10 +34,15 @@ main{width:fit-content;gap:var(--gap);min-height:calc(100dvh - 74px);padding:16p
 .tile.side:not(.corner) .caption{flex:1}
 .tile.side:not(.corner) b{font-size:1.84cqw}
 .tile.side:not(.corner) small{font-size:1.56cqw}
-.tile.side[data-i="13"] b,.tile.side[data-i="32"] b{font-size:1.62cqw}
+.tile.side[data-i="13"] b{font-size:1.62cqw}
+.tile.side[data-i="32"] .caption{gap:.14cqh;height:100%}
+.tile.side[data-i="32"] .caption b{font-size:min(1.78cqw,1.77cqh);line-height:1}
+.tile.side[data-i="32"] .caption small{font-size:min(1.65cqw,1.8cqh);line-height:1}
 .tile.city{background:linear-gradient(to bottom,var(--group) 0 1.06cqw,#fffdf6 1.06cqw);padding-top:1.06cqw;gap:0}
 .photo{height:54%;width:100%;overflow:hidden;flex-shrink:0}.photo img{width:100%;height:100%;object-fit:cover;pointer-events:none}
-.tile:is([data-i="22"],[data-i="26"]) .photo{height:49%}
+.tile:is([data-i="22"],[data-i="26"]) .photo{height:47%}
+.tile:is([data-i="22"],[data-i="26"]) .caption{gap:.2cqw}
+.tile:is([data-i="22"],[data-i="26"]) .caption b{font-size:min(2.04cqw,2.38cqh)}
 .city .caption{flex:1}
 .tile.side.city{gap:0}
 .side .photo{width:37%;height:100%}
@@ -163,12 +168,14 @@ dialog h2{font-size:24px}
 .item{display:flex;align-items:center;gap:10px;margin:0}.item input{width:19px;height:19px;accent-color:var(--green)}
 .history{border-bottom:1px solid var(--line);padding-bottom:10px;overflow-wrap:anywhere;font-size:15px}
 @media(min-width:941px) and (max-height:820px){
-header{height:62px}main{min-height:calc(100dvh - 62px);padding:12px 0 16px}
+header{height:62px}main{min-height:calc(100dvh - 63px);padding:12px 0 15px}
 :root{--room:max(550px,calc(100dvh - 90px))}
 .play{padding:16px;gap:9px}.turn{padding:13px;gap:8px}.play .list button{padding:4px 6px}.setup{padding:25px}.tabs{margin:20px 0}
 }
 @media(max-width:940px){
 :root{--size:min(97vw,790px);--height:min(108vw,740px)}header{height:62px}.brand{font-size:20px;gap:5px}.brand svg{height:37px}.top{width:94%}nav{gap:6px}nav button{padding:8px}nav .help{margin:0}
+#table,.playing #panel{max-width:calc(100% - 12px)}
+#table{scroll-margin-top:8px}
 main{width:100%;min-height:0;flex-direction:column-reverse;gap:25px;padding:22px 0 40px}#panel{width:min(92vw,460px)}.box{padding:24px}
 .playing main{flex-direction:column;gap:17px;padding-top:12px}.playing #panel{width:var(--size)}
 .play{gap:11px;padding:15px}.turn{gap:10px;padding:13px}
@@ -210,6 +217,7 @@ dialog:has(.zoomScroll){width:min(97vw,1320px);max-width:97vw;padding:14px;max-h
 dialog:has(.zoomScroll) .dialogtitle{margin:0 3px 12px}
 .zoomScroll{overflow:auto;max-height:calc(97dvh - 86px);overscroll-behavior:contain;border-radius:12px}
 .zoomScroll .frame{width:max(100%,850px);height:max(680px,74vw);max-height:990px}
+.zoomScroll .tile b{font-size:1.78cqw}.zoomScroll .tile small{font-size:1.5cqw}
 .sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);white-space:nowrap}
 .traveler{position:absolute;top:0;left:0;z-index:6;pointer-events:none;will-change:transform;filter:drop-shadow(0 .09cqw .15cqw white) drop-shadow(0 .55cqw .45cqw #16312573)}
 .traveler .pawn{display:block;width:auto;height:5.3cqw}

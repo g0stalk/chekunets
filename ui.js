@@ -49,7 +49,7 @@ function home(){
  panel.innerHTML=`<div class="box setup">
  <h1>Игра с друзьями</h1>
  <div class="row meta">${icon('users')}2–6 игроков<span class="sep"></span>${icon('globe')}Онлайн</div>
- ${last&&(!invite||invite===last.room)?btn('resume',icon('time')+(last.phase==='lobby'?'Вернуться за стол':'Продолжить партию'),'secondary resume'):''}
+ ${last&&(!invite||invite===last.room)?btn('resume',icon('time')+(last.local?'Продолжить на одном экране':last.phase==='lobby'?'Вернуться за стол':'Продолжить партию'),'secondary resume'):''}
  <div class="tabs">${btn('create','Создать игру',join?'':'chosen')}${btn('join','Войти по коду',join?'chosen':'')}</div>
  <form id="setup">
  <div class="formgroup"><label for="name">Ваше имя</label><div class="field">${icon('user')}<input id="name" name="name" required maxlength="18" autocomplete="off" placeholder="Введите имя" value="${esc(nickname)}"></div></div>
@@ -297,7 +297,8 @@ window.addEventListener('pagehide',()=>{if(S)persist()});
 function fitLabels(root){
  if(!root?.querySelectorAll||!root.clientWidth)return;
  const labels=[...root.querySelectorAll('.caption > *')];
- const scales=labels.map(el=>Math.min(1,(el.parentElement.clientWidth-1)/Math.max(1,el.offsetWidth)));
+ const margin=Math.max(2,root.clientWidth*.005);
+ const scales=labels.map(el=>Math.min(1,(el.parentElement.clientWidth-margin)/Math.max(1,el.offsetWidth)));
  labels.forEach((el,i)=>el.style.transform=scales[i]<1?'scaleX('+scales[i]+')':'');
 }
 function refit(){
@@ -340,12 +341,21 @@ function motionPath(before,next){
  if(path.at(-1)!==to.pos&&from.pos!==to.pos)return [to.pos];
  return path;
 }
+function showBoard(){
+ const table=$('#table');
+ if(!table?.getBoundingClientRect||innerWidth>940)return;
+ const rect=table.getBoundingClientRect();
+ if(rect.top<0||rect.bottom>innerHeight){
+  table.scrollIntoView({block:'start',behavior:quietMotion()?'instant':'smooth'});
+ }
+}
 function announceTurn(before,next){
  if(next.phase==='lobby'||next.phase==='won')return;
  const first=before?.phase==='lobby'||(!before&&next.local&&next.rolls===0);
  const extra=(before?.phase==='end'&&before.extra&&next.phase==='roll')||
   (before?.phase==='card'&&next.phase==='bonus');
  if(!first&&!extra&&(!before||before.turn===next.turn))return;
+ if(first||next.local||allowed(next.turn))showBoard();
  const p=current(next),mine=!next.local&&allowed(next.turn);
  const label=extra?'Ещё один бросок':mine?'Ваш ход':first?'Первый ход':'Сейчас ходит';
  const bar=document.createElement('div');
@@ -374,6 +384,7 @@ async function playChange(before,next,rolled,path){
  try{
   dialog.close();
   panel.inert=board.inert=true;
+  if(allowed(before.turn))showBoard();
   const player=current(before),turn=panel.querySelector('.turn');
   turn.classList.add('showProgress');
   const progress=document.createElement('div');
