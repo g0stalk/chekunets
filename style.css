@@ -75,7 +75,9 @@ main{width:fit-content;gap:var(--gap);min-height:calc(100dvh - 75px);padding:16p
 .dice{display:flex;gap:2.05cqw;align-items:center;justify-content:center;filter:drop-shadow(.28cqw .85cqw .5cqw #5e4d304f)}
 .die{width:6.9cqw;height:6.9cqw;perspective:55cqw;transform:rotate(-13deg) translateY(-.83cqw)}
 .die+.die{transform:rotate(13deg) translateY(.83cqw)}
-.cube{position:relative;width:100%;height:100%;transform-style:preserve-3d;transform:rotateX(-10deg) rotateY(-6deg) rotateZ(0)}
+button.dice{border-radius:1cqw}
+button.dice:hover{transform:translateY(-.3cqw)}
+.cube{display:block;position:relative;width:100%;height:100%;transform-style:preserve-3d;transform:rotateX(-10deg) rotateY(-6deg) rotateZ(0)}
 .die+.die .cube{transform:rotateX(-10deg) rotateY(6deg) rotateZ(0)}
 .face{
  position:absolute;inset:0;display:grid;grid-template-columns:repeat(3,1fr);grid-template-rows:repeat(3,1fr);

@@ -104,7 +104,7 @@ function buildService(file){
 }
 const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',pdf:'application/pdf'};
 const files=new Map();
-for(const name of ['index.html','rules.js','network.js','art.js','ui.js','style.css'])files.set('/'+name,fs.readFileSync(path.join(__dirname,name)));
+for(const name of ['index.html','rules.js','network.js','art.js','dice.js','ui.js','style.css'])files.set('/'+name,fs.readFileSync(path.join(__dirname,name)));
 for(const [name,data] of Object.entries(require('./images.json')))files.set('/cards/'+name,Buffer.from(data,'base64'));
 function makeServer(service){
  const rates=new Map();

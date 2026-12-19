@@ -11,14 +11,47 @@ function notify(msg){
  dest.textContent=msg;clearTimeout(toastTimer);
  toastTimer=setTimeout(()=>dest.textContent='',3600);
 }
-function tick(high=false){
- if(!sound)return;
+let diceSource=null;
+function audioContext(){
+ if(!sound||document.hidden)return null;
  try{
-  ctx??=new AudioContext();if(ctx.state==='suspended')ctx.resume();
-  let o=ctx.createOscillator(),g=ctx.createGain(),t=ctx.currentTime;o.type='sine';o.frequency.value=high?690:400;
-  o.frequency.exponentialRampToValueAtTime(high?1010:250,t+.08);g.gain.setValueAtTime(.055,t);g.gain.exponentialRampToValueAtTime(.0001,t+.14);
-  o.connect(g);g.connect(ctx.destination);o.start();o.stop(t+.15);
+  ctx??=new (window.AudioContext||window.webkitAudioContext)();
+  if(ctx.state==='suspended'||ctx.state==='interrupted')ctx.resume().catch(()=>{});
+  return ctx;
+ }catch{return null}
+}
+function tick(){
+ const ac=audioContext();
+ if(!ac)return;
+ try{
+  const o=ac.createOscillator(),g=ac.createGain(),t=ac.currentTime;
+  o.type='sine';o.frequency.value=400;
+  o.frequency.exponentialRampToValueAtTime(250,t+.08);
+  g.gain.setValueAtTime(.055,t);g.gain.exponentialRampToValueAtTime(.0001,t+.14);
+  o.connect(g);g.connect(ac.destination);o.start();o.stop(t+.15);
  }catch{}
+}
+function stopDiceSound(){
+ const src=diceSource;
+ diceSource=null;
+ if(src){try{src.stop();src.disconnect()}catch{}}
+}
+function playDiceSound(plan,short=false){
+ stopDiceSound();
+ const ac=audioContext();
+ if(!ac)return;
+ try{
+  const channels=diceFX.synthesize(plan,short);
+  const buffer=ac.createBuffer(2,channels[0].length,diceFX.rate);
+  channels.forEach((samples,i)=>buffer.copyToChannel(samples,i));
+  const src=ac.createBufferSource();
+  src.buffer=buffer;src.connect(ac.destination);
+  src.onended=()=>{
+   src.disconnect();
+   if(diceSource===src)diceSource=null;
+  };
+  diceSource=src;src.start();
+ }catch{stopDiceSound()}
 }
 const btn=(a,txt,cls='secondary',extra='')=>`<button type="button" class="${cls}" data-do="${a}" ${extra}>${txt}</button>`;
 const ib=(a,k,title)=>btn(a,icon(k),'',`title="${title}" aria-label="${title}"`);
@@ -33,7 +66,7 @@ function modal(title,content){
 function render(){
  stopMotion();
  dialog.close();nav();
- board.innerHTML=boardHTML(S);
+ board.innerHTML=boardHTML(S,!S&&!link);
  document.body.classList.toggle('playing',!!S&&S.phase!=='lobby');
  fitLabels(board);
  if(!S&&!link)home();
@@ -225,6 +258,7 @@ async function handle(b){
  switch(a){
  case 'create':case 'join':nickname=$('#name').value;invite=codeFrom($('#code')?.value||'');tab=a;home();break;
  case 'pick':color=i;$('.picker').outerHTML=picker();break;
+ case 'previewDice':if(!S&&!link)await previewDice(b);break;
  case 'local':localNames[0]=$('#name').value;local();break;
  case 'count':document.querySelectorAll('.localname').forEach((el,i)=>localNames[i]=el.value);count=i;local();break;
  case 'localstart':{
@@ -259,7 +293,7 @@ async function handle(b){
   try{await navigator.clipboard.writeText(str);notify('Скопировано')}catch{modal('Приглашение','<input id="copybox" readonly value="'+esc(str)+'"><p>Скопируйте выделенный текст и отправьте друзьям.</p>');$('#copybox').select()}break
  }
  case 'help':rules();break;
- case 'sound':sound=!sound;storage.set('sound',sound);nav();if(sound)tick();break;
+ case 'sound':sound=!sound;storage.set('sound',sound);nav();if(sound)tick();else stopDiceSound();break;
  case 'zoom':{
   modal('Игровое поле','<div class="zoomScroll"><div class="frame"><div class="board">'+boardHTML(S)+'</div></div></div>');
   const scroller=$('.zoomScroll'),target=scroller.querySelector('.landed')||scroller.querySelector('.start');
@@ -279,7 +313,12 @@ async function handle(b){
 }
 document.addEventListener('click',e=>{
  const b=e.target.closest('button[data-do]');
- if(b){if(b.dataset.do!=='sound')tick();handle(b).catch(err=>notify(err.message))}
+ if(b){
+  // Unlock audio on the gesture, but wait for the confirmed roll before playing it.
+  if(b.dataset.cmd==='roll'||b.dataset.do==='previewDice')audioContext();
+  else if(b.dataset.do!=='sound')tick();
+  handle(b).catch(err=>notify(err.message));
+ }
  if(e.target===dialog){const r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)dialog.close()}
 });
 document.addEventListener('change',e=>{if(e.target.id==='target')tradeForm(+e.target.value)});
@@ -291,7 +330,7 @@ document.addEventListener('submit',async e=>{
  await connectRoom(tab==='create'?'':invite,tab==='create',{name:nickname,color});
 });
 window.addEventListener('online',()=>{if(link&&!online)statusLine()});
-window.addEventListener('pagehide',()=>{if(S)persist()});
+window.addEventListener('pagehide',()=>{stopDiceSound();if(S)persist()});
 
 // Preserve a common type size. Only condense a label if its longest line needs it.
 function fitLabels(root){
@@ -309,9 +348,14 @@ if(typeof ResizeObserver!=='undefined')new ResizeObserver(refit).observe(board);
 document.fonts?.ready.then(refit);
 document.fonts?.addEventListener('loadingdone',refit);
 
-let motion=null,noticeTimer;
+let motion=null,preview=null,noticeTimer;
 const quietMotion=()=>typeof matchMedia==='undefined'||matchMedia('(prefers-reduced-motion: reduce)').matches;
 function stopMotion(){
+ stopDiceSound();
+ if(preview){
+  for(const a of preview.animations)a.cancel();
+  preview=null;
+ }
  if(!motion)return;
  const m=motion;
  motion=null;
@@ -376,6 +420,7 @@ function presentChange(before,next){
   playChange(before,next,rolled,path);
  }else{
   render();
+  if(rolled&&!document.hidden)playDiceSound(diceFX.plan(),true);
   if(!document.hidden&&typeof document.createElement==='function')announceTurn(before,next);
  }
 }
@@ -396,7 +441,6 @@ async function playChange(before,next,rolled,path){
    label.textContent='Бросает кубики…';
    await rollCubes(m,next.dice);
    if(m!==motion)return;
-   tick(true);
    label.textContent=next.dice.join(' + ')+' = '+sum(next);
   }
   if(path.length){
@@ -411,13 +455,28 @@ async function playChange(before,next,rolled,path){
   if(motion===m){render();announceTurn(before,next)}
  }
 }
-function rollCubes(m,values){
- const holder=board.querySelector('.dice');
+async function previewDice(button){
+ if(preview)return;
+ const m=preview={animations:[]},values=[random(6)+1,random(6)+1];
+ try{
+  if(quietMotion()||!button.animate){
+   button.innerHTML=values.map(die).join('');
+   playDiceSound(diceFX.plan());
+  }else await rollCubes(m,values,button);
+ }finally{
+  for(const a of m.animations)a.cancel();
+  if(preview===m)preview=null;
+  button.setAttribute('aria-label','Пробный бросок. Выпало '+values.join(' и '));
+ }
+}
+function rollCubes(m,values,holder=board.querySelector('.dice')){
  holder.innerHTML=values.map(die).join('');
  holder.setAttribute('aria-label','Бросок кубиков');
+ const plan=diceFX.plan();
+ playDiceSound(plan);
  return Promise.all([...holder.querySelectorAll('.die')].map((die,i)=>{
-  const sign=i?1:-1,duration=i?1500:1390;
-  const timing={duration,delay:75*i,fill:'both'};
+  const sign=i?1:-1,{duration,delay,hits}=plan[i];
+  const timing={duration,delay,fill:'both'};
   const spin=(x,y,z)=>'rotateX('+x+'deg) rotateY('+(sign*y)+'deg) rotateZ('+(sign*z)+'deg)';
   animatePart(m,die.querySelector('.cube'),[
    {transform:spin(-730,535,-186),easing:'cubic-bezier(.27,.18,.55,.88)'},
@@ -426,15 +485,16 @@ function rollCubes(m,values){
    {transform:spin(-10,6,0)}
   ],timing);
   const position=(x,y)=>sign*x+'cqw '+y+'cqw';
-  return animatePart(m,die,[
-   {translate:position(0,0),easing:'ease-out'},
-   {offset:.29,translate:position(1.7,-8-i*1.1),easing:'ease-in'},
-   {offset:.63,translate:position(1.1,.2),easing:'ease-out'},
-   {offset:.76,translate:position(.6,-2.1),easing:'ease-in'},
-   {offset:.88,translate:position(.2,.1),easing:'ease-out'},
-   {offset:.94,translate:position(.1,-.38),easing:'ease-in'},
-   {translate:position(0,0)}
-  ],timing);
+  const frames=[{offset:0,translate:position(0,0),easing:'ease-out'}];
+  const heights=[8+i*1.1,3.35,1.52,.72,.32,.12];
+  const drift=[1.65,1.45,.95,.52,.24,.1,0];
+  hits.forEach((offset,k)=>{
+   const apex=((hits[k-1]||0)+offset)/2;
+   const x=k?(drift[k]+drift[k-1])/2:1.2;
+   frames.push({offset:apex,translate:position(x,-heights[k]),easing:'ease-in'},
+    {offset,translate:position(drift[k+1],0),easing:'ease-out'});
+  });
+  return animatePart(m,die,frames,timing);
  }));
 }
 
@@ -480,5 +540,7 @@ async function walk(m,player,next,path){
  frames.forEach(f=>f.offset/=elapsed);
  await animatePart(m,piece,frames,{duration:elapsed,fill:'both'});
 }
-document.addEventListener('visibilitychange',()=>{if(document.hidden&&motion)render()});
+document.addEventListener('visibilitychange',()=>{
+ if(document.hidden){if(motion)render();else stopMotion()}
+});
 render();

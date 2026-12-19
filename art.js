@@ -60,20 +60,23 @@ function die(n){
   const dots=Array.from({length:9},(_,i)=>pips[value].includes(i)?'<i class="dot"></i>':'<i></i>');
   return '<span class="face">'+dots.join('')+'</span>';
  });
- return '<div class="die"><div class="cube">'+faces.join('')+'</div></div>';
+ return '<span class="die"><span class="cube">'+faces.join('')+'</span></span>';
 }
 function stack(k){
  return `<button data-do="deck" data-k="${k}" class="stack ${k}"><span>${symbol(k)}<b>${k==='event'?'Событие':'Городской<br>фонд'}</b></span></button>`
 }
-function center(s){
- let d=s?.dice?.length?s.dice:[5,3];
+function center(s,preview){
+ const d=s?.dice?.length?s.dice:[5,3],cubes=d.map(die).join('');
+ const dice=preview
+  ? '<button type="button" class="dice" data-do="previewDice" title="Пробный бросок" aria-label="Пробный бросок">'+cubes+'</button>'
+  : '<div class="dice" role="img" aria-label="Кубики '+d.join(' и ')+'">'+cubes+'</div>';
  return `<div class="middle"><div class="ornament"><i></i><i></i><i></i><i></i></div>
  <img class="logo" src="${asset('mark.webp')}" alt="Чекунец">
- <div class="stillLife">${stack('event')}<div class="dice" role="img" aria-label="Кубики ${d.join(' и ')}">${d.map(die).join('')}</div>${stack('fund')}</div></div>`
+ <div class="stillLife">${stack('event')}${dice}${stack('fund')}</div></div>`
 }
-function boardHTML(s){
+function boardHTML(s,preview=false){
  const active=s&&s.phase!=='lobby';
- return center(s)+tiles.map(t=>{
+ return center(s,preview)+tiles.map(t=>{
   const i=t.i,col=i<=10?11-i:i<=20?1:i<=30?i-19:11,row=i<=10?11:i<=20?21-i:i<=30?1:i-29;
   const side=col===1||col===11,corner=i%10===0,city=t.kind==='city',l=s?.lots[i];
   const visitors=active?s.players.filter(p=>!p.out&&p.pos===i):[];
