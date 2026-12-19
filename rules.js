@@ -47,6 +47,7 @@ const own=(s,p)=>tiles.filter(t=>s.lots[t.i].owner===p);
 const groupOf=t=>tiles.filter(x=>x.group===t.group);
 const full=(s,t,p,clear=false)=>groupOf(t).every(x=>s.lots[x.i].owner===p&&(!clear||!s.lots[x.i].m));
 const current=s=>s.players[s.turn];
+const finished=s=>s?.phase==='won'||s?.phase==='finished';
 const actor=s=>s.phase==='auction'?s.auction.next:s.phase==='debt'?s.bills[0].from:s.phase==='trade'?s.trade.to:s.turn;
 const sum=s=>s.dice.reduce((a,b)=>a+b,0);
 const inventory=(s,p)=>s.lots.reduce((a,l)=>{
@@ -156,16 +157,28 @@ function assign(s,i,to,n){
 }
 function auction(s,i){
  const ids=live(s);
- s.phase='auction';s.auction={i,ids,next:ids.find(n=>n>s.turn)??ids[0],bid:0,best:-1};
+ s.phase='auction';s.auction={i,ids,next:ids.find(n=>n>s.turn)??ids[0],bid:0,best:-1,accepted:[]};
 }
-function bid(s,p,n){
- const a=s.auction;
- if(n===0)a.ids=a.ids.filter(i=>i!==p);
- else{
-  check(Number.isSafeInteger(n)&&n>a.bid&&n<=s.players[p].cash,'Проверьте сумму ставки');
-  a.bid=n;a.best=p;addLog(s,s.players[p].name+' предлагает '+money(n));
+function bid(s,p,action){
+ const a=s.auction,n=action.n;
+ check(a.ids.includes(p)&&a.best!==p&&a.next===p,'Сейчас отвечает другой игрок');
+ // A pass is final. Agreement only covers the current offer.
+ a.accepted??=[];
+ if(action.cmd==='acceptBid'){
+  check(a.best>=0&&a.bid>0,'Сначала дождитесь предложения');
+  check(n===a.bid,'Цена изменилась. Проверьте новое предложение.');
+  a.accepted.push(p);
+  addLog(s,s.players[p].name+' принимает цену '+money(a.bid));
+ }else if(n===0){
+  a.ids=a.ids.filter(i=>i!==p);
+  addLog(s,s.players[p].name+' выходит из торгов');
+ }else{
+  check(Number.isSafeInteger(n)&&n>a.bid,'Предложите целую сумму выше текущей цены');
+  check(n<=s.players[p].cash,'Недостаточно денег для этой цены');
+  a.bid=n;a.best=p;a.accepted=[];
+  addLog(s,s.players[p].name+' предлагает '+money(n));
  }
- const options=a.ids.filter(j=>j!==a.best);
+ const options=a.ids.filter(j=>j!==a.best&&!a.accepted.includes(j));
  if(!options.length){
   if(a.best!==-1)assign(s,a.i,a.best,a.bid);else addLog(s,'Нет предложений. Объект остаётся у банка');
   delete s.auction;s.phase='end';settle(s);
@@ -226,8 +239,28 @@ function bankrupt(s,p){
  if(live(s).length===1){nextTurn(s);return}
  settle(s);
 }
+function rematch(s,seat){
+ check(seat===0&&finished(s),'Новую партию может начать ведущий после завершения игры');
+ const next=newRoom(s.local);
+ for(const p of s.players)addPlayer(next,p.id,p.name,p.color);
+ next.rev=s.rev;
+ if(s.local)act(next,0,{cmd:'start'});
+ return next;
+}
 function act(s,p,a){
- const u=s.players[p],cmd=a.cmd;s.steps=null;
+ const u=s.players[p],cmd=a.cmd;
+ check(!finished(s),'Партия уже завершена');
+ if(cmd==='finishGame'){
+  check(p===0&&u,'Завершить партию может только ведущий');
+  check(s.phase!=='lobby','Партия ещё не началась');
+  // No pending offer, debt or purchase is applied when play is stopped.
+  s.phase='finished';s.steps=null;s.extra=false;s.dice=[];
+  s.bills=[];s.sales=[];
+  delete s.auction;delete s.trade;delete s.beforeTrade;delete s.afterDebt;delete s.card;
+  addLog(s,s.local?'Партия завершена досрочно':'Ведущий завершил партию');
+  return;
+ }
+ s.steps=null;
  if(cmd==='start'){
   check(p===0&&s.phase==='lobby'&&s.players.length>=2,'Нужно минимум два игрока');
   s.phase='roll';addLog(s,'Начало партии · по 150 000 ₸ каждому');return;
@@ -259,7 +292,7 @@ function act(s,p,a){
   if(cmd==='auction')return auction(s,u.pos);
  }
  if(phase==='debt'&&cmd==='bankrupt')return bankrupt(s,p);
- if(phase==='auction'&&cmd==='bid')return bid(s,p,a.n);
+ if(phase==='auction'&&['bid','acceptBid'].includes(cmd))return bid(s,p,a);
  if(phase==='card'&&cmd==='card')return playCard(s);
  if(phase==='end'&&cmd==='end'){
   if(s.extra){s.phase='roll';s.extra=false;s.notice='Дубль! Бросьте ещё раз'}else nextTurn(s);return;
@@ -268,4 +301,4 @@ function act(s,p,a){
 }
 
 
-if(typeof module!=='undefined')module.exports={newRoom,act,addPlayer,actor,tiles,cards};
+if(typeof module!=='undefined')module.exports={newRoom,act,addPlayer,actor,tiles,cards,rematch};

@@ -72,8 +72,10 @@ async function submitOnline(session,action){
 function submit(a){
  if(motion)return;
  if(S.local){
-  const p=a.cmd==='cancel'?S.trade.from:actor(S);
-  const next=structuredClone(S);act(next,p,a);next.rev++;update(next);return;
+  const p=a.cmd==='cancel'?S.trade.from:a.cmd==='finishGame'?0:actor(S);
+  const next=a.cmd==='restart'?rematch(S,0):structuredClone(S);
+  if(a.cmd!=='restart')act(next,p,a);
+  next.rev++;update(next);return;
  }
  check(online,'Подключаемся к серверу…');return submitOnline(link,a);
 }

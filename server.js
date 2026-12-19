@@ -4,7 +4,7 @@ const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
 const {DatabaseSync} = require('node:sqlite');
-const {newRoom, act, addPlayer} = require('./rules.js');
+const {newRoom, act, addPlayer, rematch} = require('./rules.js');
 const alphabet = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const newCode = () => Array.from({length:6},()=>alphabet[crypto.randomInt(32)]).join('');
 const identity = (code,token) => crypto.createHash('sha256').update(code+'.'+token).digest('hex').slice(0,32);
@@ -74,13 +74,11 @@ function buildService(file){
    if(a.cmd==='remove'){
     if(seat!==0||s.phase!=='lobby'||!a.i||!s.players[a.i])reject('Место уже недоступно.');
     active.get(code).delete(s.players[a.i].id);s.players.splice(a.i,1);
-   }else if(a.cmd==='restart'){
-    if(seat!==0||s.phase!=='won')reject('Сыграйте партию до конца.');
-    let next=newRoom();
-    for(const p of s.players)addPlayer(next,p.id,p.name,p.color);
-    next.rev=s.rev;s=next;
    }else{
-    try{act(s,seat,a)}catch(e){reject(e instanceof TypeError?'Проверьте параметры хода.':e.message)}
+    try{
+     if(a.cmd==='restart')s=rematch(s,seat);
+     else act(s,seat,a);
+    }catch(e){reject(e instanceof TypeError?'Проверьте параметры хода.':e.message)}
    }
    commit(code,s);
   }else if(!['join','sync','resume'].includes(op))reject('Команда не найдена.',404);

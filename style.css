@@ -281,3 +281,15 @@ dialog:has(.zoomScroll) .dialogtitle{margin:0 3px 12px}
  .tile.side.city:not([data-i="32"]) b{font-size:min(1.86cqw,2.42cqh)}
  .tile.side.city:not([data-i="32"]) small{font-size:min(1.56cqw,2.07cqh)}
 }
+
+.gameResults{padding:18px;border-radius:16px;background:linear-gradient(115deg,#075e51,#10443c);color:#fff;gap:7px}
+.gameResults h2{font-size:clamp(21px,2vw,26px)}
+.gameResults p{font-size:15px;color:#e0f6ea;overflow-wrap:anywhere}
+.offerBox{background:white;border:1px solid #dfeae3;border-radius:12px;padding:10px 13px}
+.offerBox strong{display:block;color:var(--green);font-size:22px;letter-spacing:-.03em}
+.turn .offerBox p{font-size:14px;overflow-wrap:anywhere}
+.offerBox b{color:var(--ink)}.agreed{overflow-wrap:anywhere}
+.bidRow input{flex:1;min-width:0;height:45px;padding:0 10px;font-variant-numeric:tabular-nums}
+.bidRow .primary,.bidRow .secondary{width:auto;min-height:44px;font-size:15px;padding-inline:12px}
+.turn .passBid{padding:8px 0;min-height:38px;color:#506960}
+.turn .lot span{overflow-wrap:anywhere}

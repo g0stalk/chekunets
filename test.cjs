@@ -174,3 +174,140 @@ test('Audio respects mute, cancels playback and works without Web Audio',()=>{
  run('sound=true;ctx=null;delete window.AudioContext;playDiceSound(diceFX.plan())');
  assert.equal(events.length,4);
 });
+
+const {act,addPlayer,newRoom,rematch}=require('./rules.js');
+function startAuction(size){
+ const s=newRoom(true);
+ for(let i=0;i<size;i++)addPlayer(s,String(i),'Игрок '+i,i);
+ act(s,0,{cmd:'start'});
+ s.phase='buy';s.players[0].pos=1;
+ act(s,0,{cmd:'auction'});
+ return s;
+}
+test('Two players agree to a sale at the offered price exactly once',()=>{
+ const s=startAuction(2);
+ assert.throws(()=>act(s,1,{cmd:'acceptBid',n:0}));
+ act(s,1,{cmd:'bid',n:4900});
+ assert.equal(actor(s),0);
+ assert.throws(()=>act(s,1,{cmd:'acceptBid',n:4900}));
+ assert.throws(()=>act(s,0,{cmd:'acceptBid',n:4800}));
+ assert.throws(()=>act(s,0,{cmd:'bid',n:4900}));
+ assert.throws(()=>act(s,0,{cmd:'bid',n:150001}));
+ act(s,0,{cmd:'acceptBid',n:4900});
+ assert.equal(s.phase,'end');assert.equal(s.auction,undefined);
+ assert.equal(s.lots[1].owner,1);
+ assert.deepEqual(s.players.map(p=>p.cash),[150000,145100]);
+ assert.throws(()=>act(s,0,{cmd:'acceptBid',n:4900}));
+ assert.equal(s.players[1].cash,145100);
+ act(s,0,{cmd:'end'});assert.equal(s.turn,1);
+});
+test('A higher price resets agreement but a player who passed stays out',()=>{
+ const s=startAuction(4);
+ act(s,1,{cmd:'bid',n:3200});
+ act(s,2,{cmd:'acceptBid',n:3200});
+ act(s,3,{cmd:'bid',n:0});
+ assert.equal(s.lots[1].owner,-1);
+ act(s,0,{cmd:'bid',n:4100});
+ assert.deepEqual(s.auction.accepted,[]);
+ assert.equal(actor(s),1);
+ act(s,1,{cmd:'acceptBid',n:4100});
+ assert.equal(actor(s),2);
+ assert.throws(()=>act(s,2,{cmd:'acceptBid',n:3200}));
+ act(s,2,{cmd:'acceptBid',n:4100});
+ assert.equal(s.phase,'end');assert.equal(s.lots[1].owner,0);
+ assert.deepEqual(s.players.map(p=>p.cash),[145900,150000,150000,150000]);
+});
+test('All players can decline and the bank keeps the lot',()=>{
+ for(let n=2;n<=6;n++){
+  const s=startAuction(n);
+  for(let i=0;i<n;i++)act(s,actor(s),{cmd:'bid',n:0});
+  assert.equal(s.phase,'end');assert.equal(s.lots[1].owner,-1);
+  assert.ok(s.players.every(p=>p.cash===150000));
+ }
+});
+test('Three to six players each get a say before the lot changes hands',()=>{
+ for(let n=3;n<=6;n++){
+  const s=startAuction(n);
+  act(s,1,{cmd:'bid',n:3600});
+  for(let i=0;i<n-1;i++){
+   assert.equal(s.phase,'auction');assert.equal(s.lots[1].owner,-1);
+   act(s,actor(s),{cmd:'acceptBid',n:3600});
+  }
+  assert.equal(s.phase,'end');assert.equal(s.lots[1].owner,1);
+  assert.equal(s.players[1].cash,146400);
+ }
+});
+test('End during bidding cancels unsettled purchases and local rematch preserves seats',()=>{
+ const s=startAuction(3);
+ act(s,1,{cmd:'bid',n:5500});
+ assert.equal(actor(s),2);
+ act(s,0,{cmd:'finishGame'});
+ assert.equal(s.phase,'finished');assert.equal(s.auction,undefined);
+ assert.equal(s.lots[1].owner,-1);assert.equal(s.players[1].cash,150000);
+ assert.throws(()=>act(s,2,{cmd:'acceptBid',n:5500}));
+ assert.throws(()=>act(s,0,{cmd:'end'}));
+ const next=rematch(s,0);
+ assert.equal(next.phase,'roll');assert.equal(next.round,1);
+ assert.deepEqual(next.players.map(p=>p.name),s.players.map(p=>p.name));
+ assert.ok(next.players.every(p=>p.pos===0&&p.cash===150000));
+});
+test('Host can finish outside their turn, all guests get results, rematch uses same room',t=>{
+ const {game,go,view,code}=group(t,3);
+ assert.throws(()=>go(0,'finishGame'));
+ go(0,'start');
+ go(0,'offer',undefined,{to:1,give:[],take:[],pay:2000,get:0});
+ const waiting=view(1);
+ assert.equal(waiting.state.phase,'trade');
+ assert.throws(()=>go(1,'finishGame'));
+ assert.throws(()=>go(2,'finishGame'));
+ let pushed;
+ game.wait((status,reply)=>{pushed=reply.state},new EventEmitter(),code,waiting.id,waiting.rev);
+ const {state:done}=go(0,'finishGame');
+ assert.deepEqual(done,pushed);assert.deepEqual(done,view(2).state);
+ assert.equal(done.phase,'finished');assert.equal(done.trade,undefined);
+ assert.ok(done.players.every(p=>p.cash===150000));
+ assert.throws(()=>go(1,'accept'));
+ assert.throws(()=>go(0,'finishGame'));
+ assert.throws(()=>go(0,'roll'));
+ assert.throws(()=>go(1,'restart'));
+ const restarted=go(0,'restart');
+ assert.equal(restarted.code,code);assert.equal(restarted.state.phase,'lobby');
+ assert.deepEqual(restarted.state.players,done.players);
+ assert.equal(go(0,'start').state.phase,'roll');
+});
+
+test('The client shows the proper auction actions, end confirmation and results',async()=>{
+ const nodes=new Map();
+ function stub(){return {innerHTML:'',classList:{add(){},toggle(){}},querySelector(){return stub()},close(){this.open=false},showModal(){this.open=true}}}
+ const context=vm.createContext({crypto:globalThis.crypto,structuredClone,console,location:{hash:'',protocol:'https:'},window:{addEventListener(){}},document:{body:stub(),addEventListener(){},querySelectorAll(){return []},querySelector(q){if(q.startsWith('['))return null;if(!nodes.has(q))nodes.set(q,stub());return nodes.get(q)}}});
+ const run=source=>vm.runInContext(source,context);
+ for(const name of ['rules.js','art.js','network.js','dice.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
+ const panel=()=>nodes.get('#panel').innerHTML;
+ const dialog=()=>nodes.get('#dialog').innerHTML;
+ context.startState=startAuction(2);
+ run("S=startState;me='0';host=true;render()");
+ assert.doesNotMatch(panel(),/Согласиться с ценой/);
+ run("submit({cmd:'bid',n:5700})");
+ assert.match(panel(),/Согласиться с ценой/);
+ assert.match(panel(),/Повысить/);
+ assert.match(panel(),/Пас · выйти из торгов/);
+ await run("handle({dataset:{do:'acceptBid',price:'5700'}})");
+ assert.match(panel(),/покупает/);
+ assert.equal(run("S.lots[1].owner"),1);
+ run("submit({cmd:'end'});menu()");
+ assert.match(dialog(),/Завершить партию/);
+ await run("handle({dataset:{do:'endPrompt'}})");
+ assert.match(dialog(),/Завершить для всех/);
+ await run("handle({dataset:{do:'close'}})");
+ assert.equal(run('S.phase'),'roll');
+ await run("handle({dataset:{do:'cmd',cmd:'finishGame'}})");
+ assert.match(panel(),/Партия завершена/);assert.match(panel(),/Сыграть ещё раз/);
+ assert.doesNotMatch(panel(),/Бросить кубики|Сейчас ходит|Завершить ход/);
+ await run("handle({dataset:{do:'cmd',cmd:'restart'}})");
+ assert.match(panel(),/Бросить кубики/);
+ run("S.local=false;me='1';host=false;menu()");
+ assert.doesNotMatch(dialog(),/Завершить партию/);
+ run("act(S,0,{cmd:'finishGame'});render()");
+ assert.match(panel(),/Партия завершена/);
+ assert.doesNotMatch(panel(),/Сыграть ещё раз/);
+});

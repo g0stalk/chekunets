@@ -82,7 +82,7 @@ function home(){
  panel.innerHTML=`<div class="box setup">
  <h1>Игра с друзьями</h1>
  <div class="row meta">${icon('users')}2–6 игроков<span class="sep"></span>${icon('globe')}Онлайн</div>
- ${last&&(!invite||invite===last.room)?btn('resume',icon('time')+(last.local?'Продолжить на одном экране':last.phase==='lobby'?'Вернуться за стол':'Продолжить партию'),'secondary resume'):''}
+ ${last&&(!invite||invite===last.room)?btn('resume',icon('time')+(finished(last)?'Посмотреть итоги':last.local?'Продолжить на одном экране':last.phase==='lobby'?'Вернуться за стол':'Продолжить партию'),'secondary resume'):''}
  <div class="tabs">${btn('create','Создать игру',join?'':'chosen')}${btn('join','Войти по коду',join?'chosen':'')}</div>
  <form id="setup">
  <div class="formgroup"><label for="name">Ваше имя</label><div class="field">${icon('user')}<input id="name" name="name" required maxlength="18" autocomplete="off" placeholder="Введите имя" value="${esc(nickname)}"></div></div>
@@ -129,20 +129,55 @@ function playersList(lobby){
  const details=lobby?'':`<small>${p.out?'Банкрот':p.jail?'Изолятор':tiles[p.pos].name} · ${own(S,i).length} влад.</small>`;
  const row=btn(lobby?'noop':'bag',pawn(p.color)+`<span class="name">${esc(p.name)} ${badge?'<em>'+badge+'</em>':''}${details}</span>`+
  (!lobby&&!p.out?`<strong>${money(p.cash)}</strong>`:'')+
- (!S.local&&!mine?`<i class="offline" title="Нет связи" data-peer="${esc(p.id)}" hidden></i>`:''),'person '+(i===actor(S)&&!lobby?'active':'')+(p.out?' out':''),'data-i="'+i+'"'+(lobby?' disabled':''));
+ (!S.local&&!mine?`<i class="offline" title="Нет связи" data-peer="${esc(p.id)}" hidden></i>`:''),'person '+(i===actor(S)&&!lobby&&!finished(S)?'active':'')+(p.out?' out':''),'data-i="'+i+'"'+(lobby?' disabled':''));
  if(lobby&&host&&i!==0)return '<div class="between">'+row+btn('remove',icon('close'),'x','data-i="'+i+'" title="Освободить место"')+'</div>';
  return row;
  }).join('')+'</div>'
 }
 
 const imgCard=(key,alt)=>'<img class="cardpic" src="'+asset(key+'.webp')+'" alt="'+esc(alt)+'">';
+function resultsUI(){
+ const won=S.phase==='won';
+ const headline=won?'Победа!':'Партия завершена';
+ const summary=won?esc(current(S).name)+' выигрывает партию.':(S.local?'Партия завершена досрочно.':'Ведущий завершил партию.')+' Без победителя.';
+ panel.innerHTML=`<div class="box play col">
+ <div class="between"><b>Раунд ${S.round}</b><span id="status" class="info"></span></div>
+ <div class="gameResults col" role="status">
+ <h2>${headline}</h2><p>${summary}</p>
+ </div>
+ <div class="between"><h3>Итоги</h3>${btn('history',icon('time')+'История','textlink')}</div>
+ ${playersList(false)}
+ ${host||S.local?cmd('restart','Сыграть ещё раз'):'<p class="info">Ведущий может начать новую партию за этим столом.</p>'}
+ ${btn('finish','В главное меню','secondary')}
+ </div>`;
+ panel.scrollTop=0;
+}
+function auctionUI(ok,u){
+ const b=S.auction,t=tiles[b.i],hasOffer=b.best>=0;
+ const name=hasOffer?esc(S.players[b.best].name):'';
+ const image=t.kind==='city'?'<img src="'+asset('city'+t.id+'.webp')+'" alt="">':symbol(t.kind);
+ let body=btn('tile',image+'<span>'+esc(t.name)+'</span>'+icon('info'),'lot','data-i="'+b.i+'"');
+ body+=hasOffer
+  ? '<div class="offerBox"><div class="info">Лучшая цена</div><strong>'+money(b.bid)+'</strong><p>Покупатель · <b>'+name+'</b></p></div>'
+  : '<p>Первое предложение можно сделать от 1 ₸.</p>';
+ if(b.accepted?.length)body+='<div class="info agreed">Согласились · '+b.accepted.map(i=>esc(S.players[i].name)).join(', ')+'</div>';
+ if(!ok)return body;
+ if(hasOffer){
+  body+=btn('acceptBid',icon('check')+'Согласиться с ценой','primary','data-price="'+b.bid+'"');
+  const last=b.ids.every(id=>id===b.best||id===b.next||b.accepted?.includes(id));
+  body+='<div class="info agreed">'+(last?'Объект получит '+name+' за '+money(b.bid)+'.':'Если цену повысят, вы сможете ответить снова.')+'</div>';
+ }
+ if(u.cash>b.bid){
+  body+='<div class="row bidRow"><input type="number" inputmode="numeric" aria-label="Ваша цена в тенге" id="bid" min="'+(b.bid+1)+'" max="'+u.cash+'" step="1" value="'+Math.min(b.bid+1000,u.cash)+'">'+btn('bid',hasOffer?'Повысить':'Предложить',hasOffer?'secondary':'primary')+'</div>';
+ }else body+='<div class="info">Недостаточно денег для нового предложения.</div>';
+ return body+cmd('pass','Пас · выйти из торгов','textlink passBid');
+}
 function gameUI(){
+ if(finished(S)){resultsUI();return}
  const a=actor(S),u=S.players[a],p=current(S),t=tiles[p.pos],ok=allowed(a),ph=S.phase;
  const play=(c,label,cls='primary',more='')=>ok?cmd(c,label,cls,more):'';
- let body='',title=ph==='won'?'Победа!':ph==='auction'?'Аукцион':ph==='trade'?'Предложение обмена':ph==='debt'?'Не хватает денег':u.jail?'Изолятор':t.name;
- if(ph==='won'){
-  body='<p>'+esc(p.name)+' выигрывает партию.</p>'+(!S.local&&host?cmd('restart','Сыграть ещё раз'):'')+btn('finish','К началу','secondary');
- }else if(ph==='roll'||ph==='bonus'){
+ let body='',title=ph==='auction'?'Аукцион':ph==='trade'?'Предложение обмена':ph==='debt'?'Не хватает денег':u.jail?'Изолятор':t.name;
+ if(ph==='roll'||ph==='bonus'){
   const jail=u.jail>0;
   if(jail){
    body='<p>Попытка '+u.jail+' из 3. Для выхода нужен дубль или оплата.</p>'+play('bail','Выйти за 5 000 ₸','secondary')+(u.held.includes(35)?play('lawyer','Звонок адвокату','secondary'):'')
@@ -158,9 +193,7 @@ function gameUI(){
   let card=cards[S.card];title=card[0];
   body=`<div class="eventtext"><div class="between"><b>${esc(card[1])}</b>${btn('showCard','Карточка','textlink')}</div><p>${esc(card[2])}</p></div>`+play('card','Выполнить');
  }else if(ph==='auction'){
-  const b=S.auction;
-  body=btn('tile',esc(tiles[b.i].name)+' '+icon('info'),'textlink','data-i="'+b.i+'"')+'<p>'+(b.best===-1?'Пока нет ставок':esc(S.players[b.best].name)+' предлагает '+money(b.bid))+'</p>';
-  if(ok)body+='<div class="row"><input type="number" aria-label="Ваша ставка" id="bid" min="'+(b.bid+1)+'" step="1" value="'+(Math.min(b.bid+1000,u.cash))+'">'+btn('bid','Предложить','primary',b.bid>=u.cash?'disabled':'')+'</div>'+play('pass','Пас','secondary');
+  body=auctionUI(ok,u);
  }else if(ph==='debt'){
   const b=S.bills[0];
   body='<p>'+esc(b.reason)+' · '+money(b.n)+'. Не хватает '+money(b.n-u.cash)+'.</p>';
@@ -177,10 +210,10 @@ function gameUI(){
  panel.innerHTML=`<div class="box play col">
  <div class="between"><b>Раунд ${S.round}</b><span id="status" class="info"></span></div>
  <div class="turn col" style="--player:${pawnColors[u.color]}">
- <div class="between"><div class="row turnname">${pawn(u.color)}<div><div class="info">${ph==='won'?'Победитель':!S.local&&ok?'Ваш ход':'Сейчас ходит'}</div><h3>${esc(u.name)}</h3></div></div>
- ${S.dice.length?'<b class="result">'+S.dice.join(' + ')+' = '+sum(S)+'</b>':''}</div>
+ <div class="between"><div class="row turnname">${pawn(u.color)}<div><div class="info">${ph==='auction'?(!S.local&&ok?'Ваш ответ':'Сейчас отвечает'):!S.local&&ok?'Ваш ход':'Сейчас ходит'}</div><h3>${esc(u.name)}</h3></div></div>
+ ${S.dice.length&&ph!=='auction'?'<b class="result">'+S.dice.join(' + ')+' = '+sum(S)+'</b>':''}</div>
  <h2>${esc(title)}</h2>${body}
- ${!ok&&ph!=='won'?'<div class="info">Ждём решения игрока</div>':''}</div>
+ ${!ok?'<div class="info">Ждём решения игрока</div>':''}</div>
  <div class="between"><h3>Игроки</h3>${btn('history',icon('time')+'История','textlink')}</div>${playersList(false)}
  <div class="actions">${btn('bag',icon('house')+'Имущество','secondary','data-i="'+(S.local?a:selfIndex())+'"')}${tradeOk?btn('trade',icon('trade')+'Обмен'):''}</div></div>`;
 }
@@ -221,7 +254,7 @@ function bag(i){
   const l=S.lots[t.i];return btn('tile','<i style="background:'+(colors[t.group]||'#54716a')+'"></i>'+t.name+' <small>'+(l.m?'В залоге':l.b===5?'Отель':l.b?l.b+' дом.':money(t.price))+'</small>','property','data-i="'+t.i+'"');
  }).join(''):'<p>Пока нет имущества</p>';
  if(u.held.length)text+='<h3>Карты на руках</h3>'+u.held.map(j=>btn('held',esc(cards[j][0]),'secondary','data-i="'+j+'"')).join('');
- if(lots.length)text+='<p class="info">Откройте карточку, чтобы управлять объектом во время своего хода.</p>';
+ if(lots.length&&!finished(S))text+='<p class="info">Откройте карточку, чтобы управлять объектом во время своего хода.</p>';
  modal(u.name,text)
 }
 function tradeForm(target){
@@ -238,7 +271,12 @@ function rules(){
  <p>Создайте стол и отправьте ссылку друзьям. Также можно выбрать «Войти по коду» и ввести шесть символов. Для игры рядом есть режим на одном экране.</p>
  <p>За столом от 2 до 6 игроков. У каждого 150 000 ₸. Первым ходит ведущий. По очереди бросайте два кубика и двигайтесь от старта влево. За каждый круг получите 20 000 ₸.</p>
  <h3>Покупка и рента</h3>
- <p>Покупайте свободные участки или выставляйте на аукцион. Участвуют все, включая отказавшегося от покупки. Пас выводит из торгов. На чужих участках рента спишется автоматически.</p>
+ <p>Покупайте свободные участки или выставляйте на аукцион. Участвуют все, включая отказавшегося от покупки. На чужих участках рента спишется автоматически.</p>
+ <h3>Аукцион</h3>
+ <p>Предложите цену или повысьте чужую. «Согласиться с ценой» означает, что вы готовы уступить объект тому, кто предложил больше всех. Если цену повысят, вы снова сможете ответить. «Пас» выводит вас из торгов за этот объект до конца аукциона.</p>
+ <p>Когда все остальные согласны или вышли, объект получает автор лучшего предложения. Платит только покупатель. Если все отказались, объект остаётся у банка.</p>
+ <h3>Завершение партии</h3>
+ <p>Ведущий может выбрать «Завершить партию» в меню и подтвердить решение. Все увидят итоги без победителя. На одном экране это доступно в том же меню. Для победы по правилам нужно остаться последним платёжеспособным игроком.</p>
  <h3>Постройки и залог</h3>
  <p>Соберите все города одного цвета. Откройте «Имущество», выберите город и стройте равномерно, по одному дому на каждом. После четырёх домов можно поставить отель. Банк располагает 32 домами и 12 отелями.</p>
  <p>Здания продаются в обратном порядке за полцены. Перед залогом и обменом уберите все постройки группы. Заложенный объект не приносит ренту. Если не получается покрыть долг, объявите банкротство.</p>
@@ -250,7 +288,19 @@ function rules(){
  <a class="textlink" href="${asset('credits.pdf')}" download="Авторы-фотографий.pdf">Авторы фотографий · PDF</a>`);
 }
 function menu(){
- modal('Партия',(!S.local?invitation():'')+'<p>'+(S.local?'Партия сохранится в этом браузере.':'Ваше место закреплено за этим браузером. Для возврата откройте ссылку стола.')+'</p>'+btn('close','Продолжить','primary')+btn('leave','В главное меню'));
+ if(finished(S)){
+  modal('Итоги партии',btn('close','К итогам','primary')+btn('finish','В главное меню'));return;
+ }
+ const canFinish=S.phase!=='lobby'&&(host||S.local);
+ modal('Партия',(!S.local?invitation():'')+
+  '<p>'+(S.local?'При выходе в главное меню партия сохранится в этом браузере.':'Для возврата откройте ссылку стола в этом браузере.')+'</p>'+
+  btn('close','Продолжить','primary')+btn('leave','В главное меню')+
+  (canFinish?btn('endPrompt','Завершить партию','danger'):''));
+}
+function confirmEnd(){
+ modal('Завершить партию?', '<p>Игра остановится для всех. Вы увидите итоги без победителя. Продолжить эту партию уже не получится.</p>'+
+  (S.phase==='auction'||S.phase==='trade'?'<p class="info">Незавершённая сделка будет отменена.</p>':'')+
+  btn('close','Продолжить игру','secondary')+cmd('finishGame','Завершить для всех','danger'));
 }
 async function handle(b){
  const a=b.dataset.do,i=Number(b.dataset.i);
@@ -272,7 +322,14 @@ async function handle(b){
   else await connectRoom(prev.room,false,storage.get('user'),true);break
  }
  case 'cmd':submit({cmd:b.dataset.cmd==='pass'?'bid':b.dataset.cmd,i,n:0});break;
- case 'bid':submit({cmd:'bid',n:Number($('#bid').value)||-1});break;
+ case 'endPrompt':confirmEnd();break;
+ case 'acceptBid':submit({cmd:'acceptBid',n:Number(b.dataset.price)});break;
+ case 'bid':{
+  const price=Number($('#bid').value);
+  check(Number.isSafeInteger(price)&&price>S.auction.bid,'Минимальная цена — '+money(S.auction.bid+1));
+  check(price<=S.players[actor(S)].cash,'У вас недостаточно денег');
+  submit({cmd:'bid',n:price});break
+ }
  case 'bankrupt':modal('Банкротство','<p>Вы покинете партию и потеряете имущество. Отменить это действие нельзя.</p>'+cmd('bankrupt','Подтвердить банкротство','danger')+btn('close','Вернуться'));break;
  case 'tile':tileInfo(i);break;
  case 'bag':bag(i);break;
@@ -394,8 +451,8 @@ function showBoard(){
  }
 }
 function announceTurn(before,next){
- if(next.phase==='lobby'||next.phase==='won')return;
- const first=before?.phase==='lobby'||(!before&&next.local&&next.rolls===0);
+ if(next.phase==='lobby'||finished(next))return;
+ const first=before?.phase==='lobby'||((!before||finished(before))&&next.local&&next.rolls===0);
  const extra=(before?.phase==='end'&&before.extra&&next.phase==='roll')||
   (before?.phase==='card'&&next.phase==='bonus');
  if(!first&&!extra&&(!before||before.turn===next.turn))return;
@@ -413,7 +470,7 @@ function announceTurn(before,next){
  noticeTimer=setTimeout(()=>{bar.remove();turn?.classList.remove('turnIn')},2150);
 }
 function presentChange(before,next){
- const consecutive=before&&next.rev===before.rev+1&&before.phase!=='lobby'&&before.phase!=='won';
+ const consecutive=before&&next.rev===before.rev+1&&before.phase!=='lobby'&&!finished(before)&&!finished(next);
  const rolled=consecutive&&next.rolls===before.rolls+1;
  const path=consecutive?motionPath(before,next):[];
  if(!motion&&(rolled||path.length)&&!quietMotion()&&!document.hidden&&board.animate){
