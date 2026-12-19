@@ -242,3 +242,22 @@ dialog:has(.zoomScroll) .dialogtitle{margin:0 3px 12px}
  23%{transform:translateY(0);box-shadow:inset 4px 0 var(--player),0 0 0 3px var(--player)}
  100%{box-shadow:inset 4px 0 var(--player),0 0 0 7px transparent}
 }
+
+/* Side-by-side layout in compact app windows. */
+@media(min-width:941px) and (max-width:1160px){
+ :root{
+  --wide:clamp(298px,31.4vw,345px);--gap:16px;
+  --size:min(calc(var(--room)*1.32),calc(100vw - var(--wide) - var(--gap) - 28px));
+  --height:min(var(--room),calc(var(--size)*1.13));
+ }
+ .top{width:calc(100% - 34px)}
+ .box{padding:18px}.box.play{padding:13px;gap:11px}
+ .turn{padding:13px;gap:10px}
+ .setup h1{font-size:25px}.tabs button,.meta,.local{font-size:14px}
+ .play .secondary{padding:9px 7px;font-size:14px;gap:6px}
+ .list button{gap:6px}.play .list button{padding:5px}
+ .person strong,.name{font-size:14px}.list .pawn{height:31px;width:25px}
+ .result{font-size:13px}.turnname{gap:6px}.turnname .pawn{width:26px}
+ .tile b{font-size:1.98cqw}.tile small{font-size:1.75cqw}
+ .tile.side:not(.corner) b{font-size:2cqw}.tile.side:not(.corner) small{font-size:1.73cqw}
+}
