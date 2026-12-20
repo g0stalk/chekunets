@@ -57,7 +57,8 @@ const btn=(a,txt,cls='secondary',extra='')=>`<button type="button" class="${cls}
 const ib=(a,k,title)=>btn(a,icon(k),'',`title="${title}" aria-label="${title}"`);
 const cmd=(a,txt,cls='primary',more='')=>btn('cmd',txt,cls,'data-cmd="'+a+'" '+more);
 function nav(){
- $('#nav').innerHTML=btn('help',icon('book')+'<span>Как играть</span>','help')+ib('sound',sound?'sound':'mute',sound?'Выключить звук':'Включить звук')+ib('zoom','zoom','Увеличить поле')+ib('full','expand','На весь экран')+(S?ib('menu','menu','Меню партии'):'');
+ $('#nav').innerHTML=(S?roomChat.button():'')+btn('help',icon('book')+'<span>Как играть</span>','help')+ib('sound',sound?'sound':'mute',sound?'Выключить звук':'Включить звук')+ib('zoom','zoom','Увеличить поле')+ib('full','expand','На весь экран')+(S?ib('menu','menu','Меню партии'):'');
+ roomChat.sync();
 }
 function modal(title,content){
  dialog.innerHTML='<div class="between dialogtitle"><h2>'+esc(title)+'</h2>'+btn('close',icon('close'),'x','aria-label="Закрыть"')+'</div><div class="col">'+content+'</div><div class="error" role="alert"></div>';
@@ -99,6 +100,7 @@ function local(){
  ${btn('localstart',icon('dice')+'Начать игру','primary')}`);
 }
 function statusLine(){
+ roomChat.sync();
  const el=$('#status');
  if(el)el.textContent=S?.local?'На одном экране':online?'В сети':S?'Связь потеряна. Переподключаемся…':'Ждём ответ сервера…';
  document.querySelectorAll('[data-peer]').forEach(x=>{x.hidden=!!peers[x.dataset.peer]&&Date.now()-peers[x.dataset.peer]<29000});
@@ -217,9 +219,29 @@ function gameUI(){
  <div class="between"><h3>Игроки</h3>${btn('history',icon('time')+'История','textlink')}</div>${playersList(false)}
  <div class="actions">${btn('bag',icon('house')+'Имущество','secondary','data-i="'+(S.local?a:selfIndex())+'"')}${tradeOk?btn('trade',icon('trade')+'Обмен'):''}</div></div>`;
 }
+function propertyCard(t){
+ const city=t.kind==='city',transport=t.group===8;
+ const labels=city?['Без построек','Вся группа','1 дом','2 дома','3 дома','4 дома','Отель']:
+  transport?['1 объект','2 объекта','3 объекта','4 объекта']:['1 предприятие','2 предприятия'];
+ const active=rentIndex(S,t),mortgaged=S?.lots[t.i].m;
+ const rows=rentScale(t).map((value,k)=>{
+  const price=t.group===9?'Сумма кубиков × '+money(value):money(value);
+  return '<div'+(k===active?' class="currentRent" aria-current="true"':'')+'><dt>'+labels[k]+'</dt><dd>'+price+'</dd></div>';
+ }).join('');
+ const picture=city?'<img src="'+asset('city'+t.id+'.webp')+'" alt="">':symbol(t.kind);
+ const cost=city?'<div><dt>Дом или отель</dt><dd>'+money(t.cost)+'</dd></div>':'';
+ const note=mortgaged?'В залоге · рента 0 ₸':active>=0?'Выделен действующий тариф':'';
+ const rule=city?'Для отеля нужны четыре дома. Цена указана за одну постройку.':
+  'Тариф зависит от числа объектов у владельца. За остановку на заложенном объекте платить не нужно.';
+ return '<section class="deed" style="--band:'+(colors[t.group]||'#117064')+'">'+
+  '<div class="deedTop">'+picture+'<div><span>Цена покупки</span><strong>'+money(t.price)+'</strong></div></div>'+
+  '<div class="rentTitle"><b>Рента</b><span>'+note+'</span></div><dl>'+rows+'</dl><dl>'+cost+
+  '<div><dt>Залог</dt><dd>'+money(t.loan)+'</dd></div><div><dt>Выкуп из залога</dt><dd>'+money(t.repay)+'</dd></div></dl>'+
+  '<p>'+rule+'</p></section>';
+}
 function tileInfo(i){
  const t=tiles[i],l=S?.lots[i],p=l?.owner;
- let text=t.img?imgCard(t.img,t.name):'<div class="symbol">'+symbol(t.kind)+'</div><p>'+({
+ let text=t.group!=null?propertyCard(t):t.img?imgCard(t.img,t.name):'<div class="symbol">'+symbol(t.kind)+'</div><p>'+({
   start:'За каждый проход через старт или остановку на нём банк начисляет 20 000 ₸.',
   jail:'Отправляйтесь прямо в изолятор. За старт в этот раз денег нет.',
   visit:'Если вы попали сюда обычным ходом, вы в гостях. Ход продолжится как обычно.',
@@ -270,8 +292,11 @@ function rules(){
  <h3>Соберите друзей</h3>
  <p>Создайте стол и отправьте ссылку друзьям. Также можно выбрать «Войти по коду» и ввести шесть символов. Для игры рядом есть режим на одном экране.</p>
  <p>За столом от 2 до 6 игроков. У каждого 150 000 ₸. Первым ходит ведущий. По очереди бросайте два кубика и двигайтесь от старта влево. За каждый круг получите 20 000 ₸.</p>
+ <h3>Чат стола</h3>
+ <p>Откройте чат вверху экрана. Отправьте сообщение кнопкой со стрелкой или клавишей Enter. Участники стола видят последние 80 сообщений. Новая партия начинается с пустым чатом.</p>
  <h3>Покупка и рента</h3>
  <p>Покупайте свободные участки или выставляйте на аукцион. Участвуют все, включая отказавшегося от покупки. На чужих участках рента спишется автоматически.</p>
+ <p>Нажмите на город, чтобы узнать цены. Если все города одного цвета у одного владельца, рента без построек удваивается. После застройки действует отдельный тариф за каждый уровень. На заложенном объекте рента равна нулю.</p>
  <h3>Аукцион</h3>
  <p>Предложите цену или повысьте чужую. «Согласиться с ценой» означает, что вы готовы уступить объект тому, кто предложил больше всех. Если цену повысят, вы снова сможете ответить. «Пас» выводит вас из торгов за этот объект до конца аукциона.</p>
  <p>Когда все остальные согласны или вышли, объект получает автор лучшего предложения. Платит только покупатель. Если все отказались, объект остаётся у банка.</p>
@@ -304,6 +329,7 @@ function confirmEnd(){
 }
 async function handle(b){
  const a=b.dataset.do,i=Number(b.dataset.i);
+ if(a==='chat'){roomChat.toggle();return}
  if(motion&&!['sound','full'].includes(a))render();
  switch(a){
  case 'create':case 'join':nickname=$('#name').value;invite=codeFrom($('#code')?.value||'');tab=a;home();break;
@@ -350,7 +376,7 @@ async function handle(b){
   try{await navigator.clipboard.writeText(str);notify('Скопировано')}catch{modal('Приглашение','<input id="copybox" readonly value="'+esc(str)+'"><p>Скопируйте выделенный текст и отправьте друзьям.</p>');$('#copybox').select()}break
  }
  case 'help':rules();break;
- case 'sound':sound=!sound;storage.set('sound',sound);nav();if(sound)tick();else stopDiceSound();break;
+ case 'sound':sound=!sound;storage.set('sound',sound);nav();if(sound)tick();else{stopDiceSound();effects.stop()}break;
  case 'zoom':{
   modal('Игровое поле','<div class="zoomScroll"><div class="frame"><div class="board">'+boardHTML(S)+'</div></div></div>');
   const scroller=$('.zoomScroll'),target=scroller.querySelector('.landed')||scroller.querySelector('.start');
@@ -387,7 +413,7 @@ document.addEventListener('submit',async e=>{
  await connectRoom(tab==='create'?'':invite,tab==='create',{name:nickname,color});
 });
 window.addEventListener('online',()=>{if(link&&!online)statusLine()});
-window.addEventListener('pagehide',()=>{stopDiceSound();if(S)persist()});
+window.addEventListener('pagehide',()=>{stopDiceSound();effects.stop();if(S)persist()});
 
 // Preserve a common type size. Only condense a label if its longest line needs it.
 function fitLabels(root){
@@ -414,6 +440,7 @@ function stopMotion(){
   preview=null;
  }
  if(!motion)return;
+ effects.stop();
  const m=motion;
  motion=null;
  for(const animation of m.animations)animation.cancel();
@@ -459,6 +486,7 @@ function announceTurn(before,next){
  if(first||next.local||allowed(next.turn))showBoard();
  const p=current(next),mine=!next.local&&allowed(next.turn);
  const label=extra?'Ещё один бросок':mine?'Ваш ход':first?'Первый ход':'Сейчас ходит';
+ effects.cue('turn');
  const bar=document.createElement('div');
  bar.className='turnBanner';bar.style.setProperty('--player',pawnColors[p.color]);
  bar.innerHTML=pawn(p.color)+'<div><span>'+label+'</span><strong>'+esc(p.name)+'</strong></div>';
@@ -478,7 +506,7 @@ function presentChange(before,next){
  }else{
   render();
   if(rolled&&!document.hidden)playDiceSound(diceFX.plan(),true);
-  if(!document.hidden&&typeof document.createElement==='function')announceTurn(before,next);
+  if(!document.hidden&&typeof document.createElement==='function'){announceTurn(before,next);effects.play(before,next)}
  }
 }
 async function playChange(before,next,rolled,path){
@@ -504,12 +532,11 @@ async function playChange(before,next,rolled,path){
    if(!rolled)label.textContent='Перемещает фишку…';
    await walk(m,player,next,path);
    if(m!==motion)return;
-   tick();
   }
  }catch(err){
   console.warn('Не удалось показать ход',err);
  }finally{
-  if(motion===m){render();announceTurn(before,next)}
+  if(motion===m){render();announceTurn(before,next);effects.play(before,next)}
  }
 }
 async function previewDice(button){
@@ -591,6 +618,7 @@ async function walk(m,player,next,path){
    frames.push({offset:elapsed+duration*t,transform:'translate3d('+x+'cqw,'+y+'cqh,0) translate(-50%,-50%) rotate('+tilt+'deg) scale('+scale*(1+.08*arc)+')'});
   }
   elapsed+=duration;
+  effects.cue('step',Math.max(0,elapsed-60)/1000,(last ? .85 : 1)+Math.random()*.1);
   const glow='inset 0 0 0 .45cqw '+pawnColors[player.color];
   animatePart(m,cells[i],[{boxShadow:'inset 0 0 0 0 transparent'},{boxShadow:glow,filter:'brightness(1.13)',offset:.33},{boxShadow:'inset 0 0 0 0 transparent'}],{delay:elapsed-135,duration:410});
  }
@@ -598,6 +626,7 @@ async function walk(m,player,next,path){
  await animatePart(m,piece,frames,{duration:elapsed,fill:'both'});
 }
 document.addEventListener('visibilitychange',()=>{
- if(document.hidden){if(motion)render();else stopMotion()}
+ if(document.hidden){effects.stop();if(motion)render();else stopMotion()}
 });
+roomChat.init();
 render();

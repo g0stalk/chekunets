@@ -31,14 +31,36 @@ function buildService(file){
   }
   db.prepare('DELETE FROM rooms WHERE updated < ?').run(now-7*86400000);
  }
- function view(code,id,s,rev){
-  const {fund,event,...state}=s;
-  return {code,id,rev:s.rev,playersOnline:online(code),state:rev===s.rev?null:state};
+ // Chat has its own cursor. Messages wake the same long poll without changing a turn's revision.
+ function view(code,id,s,rev,chatSeq){
+  const {fund,event,chat,...state}=s;
+  const feed=chat||{seq:0,items:[]};
+  const since=Number.isSafeInteger(chatSeq)&&chatSeq>=0?chatSeq:0;
+  const messages=since===feed.seq?null:{
+   seq:feed.seq,reset:since<(feed.reset||0),resetAt:feed.reset||0,items:feed.items.filter(m=>m.seq>since)
+  };
+  return {code,id,rev:s.rev,playersOnline:online(code),state:rev===s.rev?null:state,chat:messages};
  }
- function commit(code,s){
-  s.rev++;
+ function commit(code,s,changed=true){
+  if(changed)s.rev++;
   save.run(code,Date.now(),JSON.stringify(s));
   for(const wake of [...(listeners.get(code)||[])])wake(s);
+ }
+ function postChat(code,s,seat,body){
+  const {text,key}=body;
+  if(typeof text!=='string'||text.length>280||typeof key!=='string'||!/^[a-f0-9]{24}$/.test(key))
+   reject('Сообщение должно содержать от 1 до 280 символов.');
+  const content=text.replace(/[\x00-\x1f\x7f\u202a-\u202e\u2066-\u2069]/g,' ').trim();
+  if(!content.replace(/[\s\u200b-\u200f\ufeff]/g,''))reject('Введите сообщение.');
+  const {id,name,color}=s.players[seat],feed=s.chat??={seq:0,items:[]};
+  if((feed.reset||0)>(body.chatSeq||0))reject('Уже началась новая партия. Обновите чат.',409);
+  if(feed.items.some(m=>m.from===id&&m.key===key))return;
+  const at=Date.now();
+  if(feed.items.filter(m=>m.from===id&&at-m.at<5000).length>=6)
+   reject('Много сообщений подряд. Подождите несколько секунд.',429);
+  feed.items.push({seq:++feed.seq,from:id,name,color,at,text:content,key});
+  if(feed.items.length>80)feed.items.shift();
+  commit(code,s,false);
  }
  function request(op,body){
   if(!body||typeof body.token!=='string'||!/^[a-f0-9]{48}$/.test(body.token))reject('Обновите страницу для входа.',401);
@@ -66,6 +88,10 @@ function buildService(file){
    if(s.phase==='lobby'&&seat>0){s.players.splice(seat,1);commit(code,s)}
    return {ok:true};
   }
+  if(op==='chat'){
+   postChat(code,s,seat,body);
+   return view(code,id,s,body.rev,body.chatSeq);
+  }
   if(op==='act'){
    if(body.rev!==s.rev)reject('Позиция уже изменилась. Ход обновлён.',409);
    const a=body.action;
@@ -76,15 +102,18 @@ function buildService(file){
     active.get(code).delete(s.players[a.i].id);s.players.splice(a.i,1);
    }else{
     try{
-     if(a.cmd==='restart')s=rematch(s,seat);
+     if(a.cmd==='restart'){
+      const seq=(s.chat?.seq||0)+1;
+      s=rematch(s,seat);s.chat={seq,reset:seq,items:[]};
+     }
      else act(s,seat,a);
     }catch(e){reject(e instanceof TypeError?'Проверьте параметры хода.':e.message)}
    }
    commit(code,s);
   }else if(!['join','sync','resume'].includes(op))reject('Команда не найдена.',404);
-  return view(code,id,s,op==='sync'?body.rev:undefined);
+  return view(code,id,s,op==='sync'?body.rev:undefined,body.chatSeq);
  }
- function wait(reply,res,code,id,rev){
+ function wait(reply,res,code,id,rev,chatSeq=0){
   if(!listeners.has(code))listeners.set(code,new Set());
   const set=listeners.get(code);
   if(set.size>=24)reject('Слишком много открытых вкладок.',429);
@@ -92,7 +121,7 @@ function buildService(file){
   function wake(s){
    cleanup();
    if(!s||!s.players.some(p=>p.id===id))return reply(403,{error:'Место освобождено. Войдите заново.'});
-   reply(200,view(code,id,s,rev));
+   reply(200,view(code,id,s,rev,chatSeq));
   }
   const timer=setTimeout(()=>wake(load(code)),12500);timer.unref();
   set.add(wake);res.once('close',cleanup);
@@ -102,7 +131,7 @@ function buildService(file){
 }
 const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',pdf:'application/pdf'};
 const files=new Map();
-for(const name of ['index.html','rules.js','network.js','art.js','dice.js','ui.js','style.css'])files.set('/'+name,fs.readFileSync(path.join(__dirname,name)));
+for(const name of ['index.html','rules.js','network.js','art.js','dice.js','chat.js','effects.js','ui.js','style.css'])files.set('/'+name,fs.readFileSync(path.join(__dirname,name)));
 for(const [name,data] of Object.entries(require('./images.json')))files.set('/cards/'+name,Buffer.from(data,'base64'));
 function makeServer(service){
  const rates=new Map();
@@ -134,8 +163,8 @@ function makeServer(service){
    let data;
    try{data=JSON.parse(Buffer.concat(chunks).toString('utf8'))}catch{reject('Неверные данные.')}
    const result=service.request(op,data);
-   if(op==='sync'&&!result.state&&data.wait===true){
-    service.wait(reply,res,result.code,result.id,result.rev);return;
+   if(op==='sync'&&!result.state&&!result.chat&&data.wait===true){
+    service.wait(reply,res,result.code,result.id,result.rev,data.chatSeq);return;
    }
    return reply(200,result);
   }catch(e){reply(e.status||500,{error:e.status?e.message:'Сервер временно недоступен.'})}

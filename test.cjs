@@ -69,7 +69,7 @@ test('Client loads room link, table, cards and dice from the supplied data',()=>
  const nodes=new Map();
  function stub(){return {innerHTML:'',classList:{add(){},toggle(){}},querySelector(){return stub()},close(){},showModal(){}}}
  const context=vm.createContext({crypto:globalThis.crypto,structuredClone,console,location:{hash:'#TEST32',protocol:'https:'},window:{addEventListener(){}},document:{body:stub(),addEventListener(){},querySelectorAll(){return []},querySelector(q){if(q.startsWith('['))return null;if(!nodes.has(q))nodes.set(q,stub());return nodes.get(q)}}});
- for(const name of ['rules.js','art.js','network.js','dice.js','ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,name),'utf8'),context);
+ for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,name),'utf8'),context);
  assert.match(nodes.get('#panel').innerHTML,/TEST32/);
  assert.match(nodes.get('#board').innerHTML,/data-do="previewDice"/);
  assert.equal(nodes.get('#board').innerHTML.split('data-do="tile"').length-1,40);
@@ -120,7 +120,7 @@ test('HTTP handler serves the board, assets and multiplayer requests',async t=>{
  });
  assert.match((await call('/')).data.toString(),/Чекунец/);
  assert.equal((await call('/health')).status,200);
- assert.equal((await call('/dice.js')).status,200);
+ for(const file of ['dice.js','effects.js','chat.js'])assert.equal((await call('/'+file)).status,200);
  for(const file of Object.keys(require('./images.json')))assert.equal((await call('/cards/'+file)).status,200);
  assert.equal((await call('/server.js')).status,404);
  const a=seat(0),b=seat(1);
@@ -128,6 +128,10 @@ test('HTTP handler serves the board, assets and multiplayer requests',async t=>{
  const joined=JSON.parse((await call('/api/join',{...b,code:first.code})).data);
  const start=await call('/api/act',{...a,code:first.code,action:{cmd:'start'},rev:joined.rev});
  assert.equal(JSON.parse(start.data).state.phase,'roll');
+ const msg=await call('/api/chat',{...b,code:first.code,rev:joined.rev+1,key:chatKey(),text:'Привет'});
+ assert.equal(msg.status,200);assert.equal(JSON.parse(msg.data).state,null);
+ const sync=JSON.parse((await call('/api/sync',{...a,code:first.code,rev:joined.rev+1,chatSeq:0})).data);
+ assert.equal(sync.chat.items[0].text,'Привет');assert.equal(sync.state,null);
 });
 
 test('Dice impacts fit the animation and the shortened sound stays in range',()=>{
@@ -166,7 +170,7 @@ test('Audio respects mute, cancels playback and works without Web Audio',()=>{
  const context=vm.createContext({console,location:{hash:''},window:{AudioContext:FakeContext,addEventListener(){}},
   document:{body:element,querySelector(){return element},querySelectorAll(){return []},addEventListener(){}}});
  const run=source=>vm.runInContext(source,context);
- for(const name of ['rules.js','art.js','network.js','dice.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
+ for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
  run('playDiceSound(diceFX.plan())');
  assert.deepEqual(events,['channel 0','channel 1','start']);
  run("handle({dataset:{do:'sound'}});playDiceSound(diceFX.plan())");
@@ -281,7 +285,7 @@ test('The client shows the proper auction actions, end confirmation and results'
  function stub(){return {innerHTML:'',classList:{add(){},toggle(){}},querySelector(){return stub()},close(){this.open=false},showModal(){this.open=true}}}
  const context=vm.createContext({crypto:globalThis.crypto,structuredClone,console,location:{hash:'',protocol:'https:'},window:{addEventListener(){}},document:{body:stub(),addEventListener(){},querySelectorAll(){return []},querySelector(q){if(q.startsWith('['))return null;if(!nodes.has(q))nodes.set(q,stub());return nodes.get(q)}}});
  const run=source=>vm.runInContext(source,context);
- for(const name of ['rules.js','art.js','network.js','dice.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
+ for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
  const panel=()=>nodes.get('#panel').innerHTML;
  const dialog=()=>nodes.get('#dialog').innerHTML;
  context.startState=startAuction(2);
@@ -310,4 +314,165 @@ test('The client shows the proper auction actions, end confirmation and results'
  run("act(S,0,{cmd:'finishGame'});render()");
  assert.match(panel(),/Партия завершена/);
  assert.doesNotMatch(panel(),/Сыграть ещё раз/);
+});
+
+const chatKey=()=>crypto.randomBytes(12).toString('hex');
+test('Chat wakes listeners without invalidating turns or leaking into game state',t=>{
+ const {game,players,code,go,view}=group(t,6);
+ const {rev,id}=view(0),replies=[];
+ for(let i=1;i<6;i++)game.wait((status,data)=>replies.push({status,data}),new EventEmitter(),code,view(i).id,rev,0);
+ const body={...players[0],name:'Чужое имя',color:5,from:view(2).id,rev,text:'  Привет всем! 👋  ',key:chatKey()};
+ const ack=game.request('chat',body);
+ assert.equal(ack.rev,rev);assert.equal(ack.state,null);
+ assert.equal(replies.length,5);
+ for(const {status,data} of replies){
+  assert.equal(status,200);assert.equal(data.state,null);
+  assert.deepEqual(data.chat,ack.chat);assert.equal(data.rev,rev);
+  const [m]=data.chat.items;
+  assert.equal(m.from,id);assert.equal(m.name,players[0].name);assert.equal(m.color,0);
+  assert.equal(m.text,'Привет всем! 👋');assert(!JSON.stringify(data).includes(body.token));
+ }
+ assert.deepEqual(game.request('chat',body).chat,ack.chat);
+ assert.equal(game.request('sync',{...players[1],rev,chatSeq:1}).chat,null);
+ const start=go(0,'start',rev);
+ assert.equal(start.rev,rev+1);assert.equal(start.state.chat,undefined);
+ game.request('chat',{...players[3],text:'Наш ход?',key:chatKey()});
+ const delta=game.request('sync',{...players[1],rev,chatSeq:1});
+ assert.equal(delta.state.phase,'roll');assert.equal(delta.chat.items.length,1);
+ assert.equal(delta.chat.items[0].seq,2);
+ assert.equal(go(0,'roll',start.rev).state.rolls,1);
+ assert.deepEqual(view(4).chat.items.map(m=>m.seq),[1,2]);
+});
+test('Messages are validated, rate limited and available only at their own table',t=>{
+ const {game,players,code,go,view}=group(t,2);
+ const send=(text,p=players[1])=>game.request('chat',{...p,text,key:chatKey()});
+ for(const value of [null,5,false,[],{},'  \r\n\t','\u200b','x'.repeat(281)])assert.throws(()=>send(value),{status:400});
+ assert.throws(()=>send('x',{...seat(4),code}),{status:403});
+ assert.throws(()=>send('x',{code}),{status:401});
+ send('x'.repeat(280));
+ for(let i=1;i<6;i++)send(String(i));
+ assert.throws(()=>send('ещё'),{status:429});
+ send('Ок',players[0]);
+ assert.equal(view(0).chat.items.length,7);
+ const other=game.request('create',players[0]);
+ assert.equal(other.chat,null);
+ go(0,'remove',undefined,{i:1});
+ assert.throws(()=>send('x'),{status:403});assert.throws(()=>view(1),{status:403});
+});
+test('History survives a reconnect, is bounded, and clears for a rematch',t=>{
+ const {game,players,go,view}=group(t,2);
+ const send=(text,seq=0)=>game.request('chat',{...players[0],text,chatSeq:seq,key:chatKey()});
+ go(0,'start');
+ t.mock.timers.enable({apis:['Date'],now:Date.now()});
+ for(let i=0;i<83;i++){send('m'+i,i);t.mock.timers.tick(1000)}
+ const recent=view(1).chat;
+ assert.equal(recent.items.length,80);assert.equal(recent.items[0].text,'m3');
+ go(0,'finishGame');send('Переиграем?');
+ const lobby=go(0,'restart');
+ assert.equal(lobby.chat.reset,true);assert.equal(lobby.chat.seq,85);assert.equal(view(1).chat.items.length,0);
+ assert.throws(()=>send('старая партия',84),{status:409});
+ const m=send('Новая партия',85).chat;
+ assert.equal(m.reset,false);assert.equal(m.items.length,1);assert.equal(m.items[0].seq,86);
+});
+test('Effects follow the sale, not a refresh, and leave the game untouched',()=>{
+ const context=vm.createContext({crypto:globalThis.crypto});
+ for(const name of ['rules.js','effects.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,name),'utf8'),context);
+ const fx=vm.runInContext('effects',context),s=startAuction(2);
+ act(s,1,{cmd:'bid',n:4900});s.rev++;
+ const prev=structuredClone(s);
+ act(s,0,{cmd:'acceptBid',n:4900});s.rev++;
+ const snap=structuredClone(s),result=fx.changes(prev,s);
+ assert.equal(result.type,'sold');assert.equal(result.cash[1],-4900);assert.equal(result.lots[0],1);
+ assert.deepEqual(s,snap);assert.equal(fx.changes(null,s),null);
+ assert.equal(fx.changes(prev,{...s,rev:8}),null);
+ for(const [type,phase,params] of [['card','card',{card:23}],['win','won',{}],['offer','trade',{}]]){
+  assert.equal(fx.changes(s,{...s,phase,...params,rev:s.rev+1}).type,type);
+ }
+ for(const name of ['message','sent','turn','step','card','debit','credit','build','gavel','win','trade','buy','bid','jail']){
+  const sound=fx.samples(name);
+  assert(sound.length<fx.rate*1.5);assert(sound.every(x=>Number.isFinite(x)&&Math.abs(x)<.75));
+  assert(sound.some(x=>Math.abs(x)>.01));
+ }
+});
+
+test('Overlapping polls and acknowledgements render each message once without a board refresh',()=>{
+ const seen=[],context=vm.createContext({roomChat:{receive({items,reset}){if(reset)seen.length=0;for(const m of items)seen.push(m.seq)}},statusLine(){}});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'network.js'),'utf8'),context);
+ vm.runInContext("link={};S={rev:4};",context);
+ const receive=(seq,ids,resetAt=0)=>{
+  context.data={id:'a',playersOnline:['a'],state:null,rev:4,chat:{seq,items:ids.map(seq=>({seq})),resetAt}};
+  vm.runInContext('applyReply(link,data)',context);
+ };
+ receive(1,[1]);receive(2,[1,2]);receive(1,[1]);receive(2,[1,2]);
+ assert.deepEqual(seen,[1,2]);
+ receive(4,[4],3);receive(5,[4,5],3);receive(3,[],3);
+ assert.deepEqual(seen,[4,5]);
+});
+
+test('22 city deeds and 154 actual rent transfers in tenge',()=>{
+ const {rent,move}=require('./rules.js');
+ const rows=[
+  [60,2,10,30,90,160,250],[60,4,20,60,180,320,450],
+  [100,6,30,90,270,400,550],[120,8,40,100,300,450,600],
+  [140,10,50,150,450,625,750],[160,12,60,180,500,700,900],
+  [180,14,70,200,550,750,950],[200,16,80,220,600,800,1000],
+  [220,18,90,250,700,875,1050],[240,20,100,300,750,925,1100],
+  [260,22,110,330,800,975,1150],[280,24,120,360,850,1025,1200],
+  [300,26,130,390,900,1100,1275],[320,28,150,450,1000,1200,1400],
+  [350,35,175,500,1100,1300,1500],[400,50,200,600,1400,1700,2000]
+ ];
+ const cities=tiles.filter(t=>t.kind==='city');
+ assert.equal(cities.length,22);
+ cities.forEach((t,index)=>{
+  const [price,base,...levels]=rows[[0,1,2,2,3,4,4,5,6,6,7,8,8,9,10,10,11,12,12,13,14,15][index]];
+  assert.equal(t.price,price*100);assert.equal(t.loan,price*50);assert.equal(t.repay,price*55);
+  assert.equal(t.cost,[5000,10000,15000,20000][Math.floor(t.i/10)]);
+  const values=[base,base*2,...levels].map(x=>x*100);
+  assert.deepEqual(t.rent,values);
+  values.forEach((amount,k)=>{
+   const s=newRoom(true);addPlayer(s,'a','А',0);addPlayer(s,'b','Б',1);
+   act(s,0,{cmd:'start'});s.players[0].cash=300000;
+   for(const tile of tiles)if(tile.i===t.i||(k&&tile.group===t.group)){
+    s.lots[tile.i].owner=1;s.lots[tile.i].b=Math.max(0,k-1);
+   }
+   assert.equal(rent(s,t),amount);
+   move(s,t.i);
+   assert.equal(s.players[0].cash,300000-amount);
+   assert.equal(s.players[1].cash,150000+amount);
+  });
+ });
+});
+test('Transport, utility, mortgage and construction rates in tenge',()=>{
+ const {rent}=require('./rules.js');
+ const s=newRoom(true);addPlayer(s,'a','А',0);addPlayer(s,'b','Б',1);act(s,0,{cmd:'start'});
+ s.dice=[3,4];
+ const trains=tiles.filter(t=>t.group===8),utilities=tiles.filter(t=>t.group===9);
+ trains.forEach((t,i)=>{
+  s.lots[t.i].owner=0;assert.equal(t.price,20000);
+  assert.equal(rent(s,trains[0]),[2500,5000,10000,20000][i]);
+ });
+ utilities.forEach((t,i)=>{
+  s.lots[t.i].owner=0;assert.equal(t.price,15000);
+  assert.equal(rent(s,utilities[0]),[2800,7000][i]);
+ });
+ for(const obj of [trains,utilities]){
+  act(s,0,{cmd:'mortgage',i:obj[1].i});
+  assert.equal(rent(s,obj[1]),0);assert.equal(rent(s,obj[0]),obj===trains?20000:7000);
+  act(s,0,{cmd:'redeem',i:obj[1].i});
+ }
+ const before=s.players[0].cash;
+ s.lots[37].owner=s.lots[39].owner=0;
+ act(s,0,{cmd:'mortgage',i:37});
+ assert.equal(s.players[0].cash,before+17500);
+ assert.equal(rent(s,tiles[39]),10000);assert.equal(rent(s,tiles[37]),0);
+ act(s,0,{cmd:'redeem',i:37});assert.equal(s.players[0].cash,before-1750);
+ act(s,0,{cmd:'build',i:39});assert.equal(s.players[0].cash,before-21750);
+ act(s,0,{cmd:'sell',i:39});assert.equal(s.players[0].cash,before-11750);
+});
+test('Rent debt uses the actual hotel tariff and does not debit twice',()=>{
+ const {move}=require('./rules.js');
+ const s=newRoom(true);addPlayer(s,'a','А',0);addPlayer(s,'b','Б',1);act(s,0,{cmd:'start'});
+ s.lots[37].owner=s.lots[39].owner=1;s.lots[37].b=s.lots[39].b=5;
+ move(s,39);assert.equal(s.phase,'debt');assert.equal(s.bills[0].n,200000);
+ assert.equal(s.players[0].cash,150000);assert.equal(s.players[1].cash,150000);
 });

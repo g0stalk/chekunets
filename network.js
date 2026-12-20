@@ -22,7 +22,7 @@ function getToken(){
 async function request(op,payload,session){
  const timeout=AbortSignal.timeout(32000);
  const signal=AbortSignal.any([session.controller.signal,timeout]);
- const res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:session.code,token:session.token,...payload}),signal,cache:'no-store'});
+ const res=await fetch('/api/'+op,{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({code:session.code,token:session.token,chatSeq:session.chatSeq||0,...payload}),signal,cache:'no-store'});
  const data=await res.json();
  if(!res.ok)throw Object.assign(Error(data.error||'Не удалось получить ответ от сервера.'),{status:res.status});
  return data;
@@ -35,6 +35,13 @@ function applyReply(session,data){
   host=data.state.players[0].id===me;
   update(data.state);
  }else statusLine();
+ if(data.chat&&data.chat.seq>(session.chatSeq||0)){
+  // A chat acknowledgement can overtake a poll sent with the same cursor.
+  const cursor=session.chatSeq||0;
+  roomChat.receive({reset:data.chat.resetAt>cursor,items:data.chat.items.filter(m=>m.seq>cursor)},session.chatReady);
+  session.chatSeq=data.chat.seq;
+ }
+ session.chatReady=true;
 }
 function networkError(session,error){
  if(link!==session)return;
@@ -101,6 +108,7 @@ async function connectRoom(code,create,profile,resume=false){
  }
 }
 function leave(clear=true,send=true){
+ roomChat.reset();effects.stop();
  const old=link;
  if(old&&send&&S)fetch('/api/leave',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:old.token,code:old.code}),keepalive:true}).catch(()=>{});
  link=null;old?.controller.abort();pending=false;online=false;peers={};host=false;me='';S=null;room='';
