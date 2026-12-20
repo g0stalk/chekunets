@@ -16,6 +16,23 @@
 <section id="table" aria-label="Игровое поле"><div class="frame"><div id="board" class="board"></div></div></section>
 <aside id="panel" aria-label="Управление игрой"></aside>
 </main>
+<section id="voicePanel" aria-label="Голосовой чат" hidden>
+ <div class="between"><div><h2>Голосовой чат</h2><p id="voiceStatus" role="status"></p></div>
+  <button type="button" class="x" id="voiceClose" aria-label="Свернуть голосовой чат"></button>
+ </div>
+ <div id="voiceIntro">
+  <p>Участники стола смогут слышать тебя, когда микрофон включён. Звук передаётся через сервер игры без записи.</p>
+  <button type="button" class="primary" id="voiceJoin"></button>
+  <button type="button" class="secondary" id="voiceListen"></button>
+ </div>
+ <div id="voiceMembers" hidden></div>
+ <button type="button" class="primary" id="voiceResume" hidden>Включить звук разговора</button>
+ <div id="voiceControls" hidden>
+  <button type="button" class="primary" id="voiceMic"></button>
+  <button type="button" class="danger" id="voiceExit"></button>
+ </div>
+ <p role="status" id="voiceNote"></p>
+</section>
 <section id="roomChat" aria-label="Чат стола" hidden>
  <div class="chatHead">
   <div class="chatTitle"><h2>Чат стола</h2><span id="chatContext"></span></div>
@@ -34,5 +51,5 @@
 </section>
 <div id="turnStatus" role="status" class="sr-only"></div>
 <dialog id="dialog"></dialog><div role="status" id="toast"></div>
-<script src="rules.js"></script><script src="art.js"></script><script src="network.js"></script><script src="dice.js"></script><script src="effects.js"></script><script src="chat.js"></script><script src="ui.js"></script>
+<script src="rules.js"></script><script src="art.js"></script><script src="network.js"></script><script src="dice.js"></script><script src="effects.js"></script><script src="chat.js"></script><script src="voice.js"></script><script src="ui.js"></script>
 </body></html>

@@ -399,3 +399,41 @@ nav #chatToggle:hover,nav #chatToggle[aria-expanded=true]{background:#024e43}
  .deedTop img{height:60px}
  .deed dl{font-size:13px}
 }
+
+/* Voice is separate from effects volume and turn controls. */
+nav #voiceButton{background:#fffdf6;border-color:#bbcfc6;color:#124e44;gap:7px;position:relative}
+nav #voiceButton:hover,nav #voiceButton.joined{background:#e2f5ee;color:#066254;border-color:#89baad}
+nav #voiceButton.joined:after{content:'';position:absolute;top:-3px;right:-3px;width:10px;height:10px;border:2px solid white;border-radius:50%;background:#738786}
+nav #voiceButton.speaking{color:#fff;background:#087561}
+nav #voiceButton.speaking:after{background:#26cd7c}
+#voicePanel[hidden],#voicePanel [hidden]{display:none!important}
+#voicePanel{position:fixed;z-index:40;right:clamp(12px,4vw,85px);top:77px;max-height:calc(100dvh - 94px);overflow-y:auto;overscroll-behavior:contain;
+ width:min(366px,100% - 24px);border:1px solid #d6e0d9;background:#fffefa;border-radius:21px;padding:18px;box-shadow:0 12px 42px #082c2633,0 1px 5px #143d3630;animation:openChat .18s ease-out}
+#voicePanel h2{margin:0;font-size:20px;letter-spacing:-.03em}
+#voicePanel p{color:#48635e;font-size:14px;line-height:1.45;margin:0}
+#voicePanel #voiceStatus{font-size:13px;font-weight:650;color:#047460;margin:3px 0 0}
+#voiceIntro,#voiceMembers{display:grid;gap:11px;margin-top:15px}
+#voiceMembers{gap:4px}
+#voiceControls{display:flex;gap:7px;margin-top:15px}
+#voiceControls button{font-size:14px;padding:8px;min-height:44px;gap:6px;line-height:1.2}
+#voiceControls .danger{width:88px;flex-shrink:0}
+#voiceResume{margin-top:12px}
+#voicePanel #voiceNote:not(:empty){font-size:13px;margin-top:12px;color:#a3392c}
+.voiceMember{display:flex;align-items:center;gap:9px;padding:9px 10px;background:#f0f4ef;border-radius:12px}
+.voiceMember i{width:11px;height:11px;border-radius:50%;background:var(--vc);flex:none}
+.voiceMember b{flex:1;font-size:14px;overflow-wrap:anywhere}
+.voiceMember span{color:#44645a;font-size:12px}
+.voiceMember .icon{width:17px}
+.voiceMember.talking{background:#d4f1de;color:#005446}
+.voiceMember.talking i{box-shadow:0 0 0 4px #fff}
+.voiceMember.talking span{font-size:0}.voiceMember.talking span:after{content:'Говорит';font-size:12px}
+@media(max-width:940px){#voicePanel{top:68px;right:12px;max-height:calc(100dvh - 78px)}}
+@media(max-width:760px){#voiceButton span{display:none}body:has(#voiceButton) nav .help span{display:none}}
+@media(max-width:570px){body:has(#voiceButton) #chatToggle span{display:none}body:has(#voiceButton) nav{gap:4px}}
+@media(max-width:450px){body:has(#voiceButton) .brand{font-size:0;gap:0}body:has(#voiceButton) .brand svg{height:36px}}
+@media(max-width:355px){body:has(#voiceButton) nav button{padding:5px}body:has(#voiceButton) nav{gap:3px}}
+
+.listenToggle{background:white;border-radius:50%;width:30px;height:30px;flex:none;color:#254d46}
+.listenToggle:hover{background:#dcece3}
+.voiceMember .listenToggle .icon{width:16px}
+#voiceMembers{max-height:42dvh;overflow-y:auto;overscroll-behavior:contain}

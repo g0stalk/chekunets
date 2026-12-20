@@ -108,7 +108,7 @@ async function connectRoom(code,create,profile,resume=false){
  }
 }
 function leave(clear=true,send=true){
- roomChat.reset();effects.stop();
+ voice.reset();roomChat.reset();effects.stop();
  const old=link;
  if(old&&send&&S)fetch('/api/leave',{method:'POST',headers:{'Content-Type':'application/json'},body:JSON.stringify({token:old.token,code:old.code}),keepalive:true}).catch(()=>{});
  link=null;old?.controller.abort();pending=false;online=false;peers={};host=false;me='';S=null;room='';

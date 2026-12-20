@@ -1,5 +1,6 @@
 'use strict';
 const http = require('node:http');
+const {voiceRelay}=require('./voice-relay.js');
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -16,7 +17,7 @@ function buildService(file){
  db.exec('PRAGMA journal_mode=WAL;CREATE TABLE IF NOT EXISTS rooms(code TEXT PRIMARY KEY, updated INTEGER NOT NULL, state TEXT NOT NULL)');
  const read=db.prepare('SELECT state FROM rooms WHERE code=?');
  const save=db.prepare('INSERT OR REPLACE INTO rooms(code,updated,state) VALUES(?,?,?)');
- const active=new Map(), listeners=new Map();
+ const active=new Map(), listeners=new Map(),voice=voiceRelay();
  function load(code){const row=read.get(code);return row?JSON.parse(row.state):null}
  function touch(code,id){
   if(!active.has(code))active.set(code,new Map());
@@ -84,7 +85,7 @@ function buildService(file){
   if(seat<0)reject('Ваше место не найдено. Присоединитесь заново.',403);
   touch(code,id);
   if(op==='leave'){
-   active.get(code).delete(id);
+   voice.drop(code,id);active.get(code).delete(id);
    if(s.phase==='lobby'&&seat>0){s.players.splice(seat,1);commit(code,s)}
    return {ok:true};
   }
@@ -99,7 +100,7 @@ function buildService(file){
    if(a.cmd==='start'&&s.players.some(p=>!online(code).includes(p.id)))reject('Дождитесь подключения остальных игроков.');
    if(a.cmd==='remove'){
     if(seat!==0||s.phase!=='lobby'||!a.i||!s.players[a.i])reject('Место уже недоступно.');
-    active.get(code).delete(s.players[a.i].id);s.players.splice(a.i,1);
+    voice.drop(code,s.players[a.i].id);active.get(code).delete(s.players[a.i].id);s.players.splice(a.i,1);
    }else{
     try{
      if(a.cmd==='restart'){
@@ -127,11 +128,11 @@ function buildService(file){
   set.add(wake);res.once('close',cleanup);
  }
  const clean=setInterval(prune,3600000);clean.unref();prune();
- return {request,wait,close(){clearInterval(clean);db.close()}};
+ return {request,wait,voice,close(){clearInterval(clean);voice.close();db.close()}};
 }
 const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',pdf:'application/pdf'};
 const files=new Map();
-for(const name of ['index.html','rules.js','network.js','art.js','dice.js','chat.js','effects.js','ui.js','style.css'])files.set('/'+name,fs.readFileSync(path.join(__dirname,name)));
+for(const name of ['index.html','rules.js','network.js','art.js','dice.js','chat.js','effects.js','voice.js','voice-worklet.js','ui.js','style.css'])files.set('/'+name,fs.readFileSync(path.join(__dirname,name)));
 for(const [name,data] of Object.entries(require('./images.json')))files.set('/cards/'+name,Buffer.from(data,'base64'));
 function makeServer(service){
  const rates=new Map();
@@ -139,7 +140,8 @@ function makeServer(service){
  const server=http.createServer(async(req,res)=>{
   res.setHeader('X-Content-Type-Options','nosniff');
   res.setHeader('Referrer-Policy','no-referrer');
-  res.setHeader('Content-Security-Policy',"default-src 'self';style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;font-src 'self' https://fonts.gstatic.com;img-src 'self' data:;frame-ancestors 'none';base-uri 'none';object-src 'none'");
+  res.setHeader('Permissions-Policy','microphone=(self), camera=()');
+  res.setHeader('Content-Security-Policy',"default-src 'self';connect-src 'self' wss://chekunets.onrender.com;style-src 'self' 'unsafe-inline' https://fonts.googleapis.com;font-src 'self' https://fonts.gstatic.com;img-src 'self' data:;frame-ancestors 'none';base-uri 'none';object-src 'none'");
   res.setHeader('Cache-Control','no-store');
   const reply=(status,data)=>{if(!res.destroyed&&!res.writableEnded){res.writeHead(status,{'Content-Type':'application/json; charset=utf-8'});res.end(JSON.stringify(data))}};
   try{
@@ -169,6 +171,7 @@ function makeServer(service){
    return reply(200,result);
   }catch(e){reply(e.status||500,{error:e.status?e.message:'Сервер временно недоступен.'})}
  });
+ service.voice.attach(server,auth=>service.request('resume',auth));
  server.on('close',()=>clearInterval(timer));
  return server;
 }

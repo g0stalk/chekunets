@@ -69,7 +69,7 @@ test('Client loads room link, table, cards and dice from the supplied data',()=>
  const nodes=new Map();
  function stub(){return {innerHTML:'',classList:{add(){},toggle(){}},querySelector(){return stub()},close(){},showModal(){}}}
  const context=vm.createContext({crypto:globalThis.crypto,structuredClone,console,location:{hash:'#TEST32',protocol:'https:'},window:{addEventListener(){}},document:{body:stub(),addEventListener(){},querySelectorAll(){return []},querySelector(q){if(q.startsWith('['))return null;if(!nodes.has(q))nodes.set(q,stub());return nodes.get(q)}}});
- for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,name),'utf8'),context);
+ for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','voice.js','ui.js'])vm.runInContext(fs.readFileSync(path.join(__dirname,name),'utf8'),context);
  assert.match(nodes.get('#panel').innerHTML,/TEST32/);
  assert.match(nodes.get('#board').innerHTML,/data-do="previewDice"/);
  assert.equal(nodes.get('#board').innerHTML.split('data-do="tile"').length-1,40);
@@ -120,7 +120,7 @@ test('HTTP handler serves the board, assets and multiplayer requests',async t=>{
  });
  assert.match((await call('/')).data.toString(),/Чекунец/);
  assert.equal((await call('/health')).status,200);
- for(const file of ['dice.js','effects.js','chat.js'])assert.equal((await call('/'+file)).status,200);
+ for(const file of ['dice.js','effects.js','chat.js','voice.js','voice-worklet.js'])assert.equal((await call('/'+file)).status,200);
  for(const file of Object.keys(require('./images.json')))assert.equal((await call('/cards/'+file)).status,200);
  assert.equal((await call('/server.js')).status,404);
  const a=seat(0),b=seat(1);
@@ -170,7 +170,7 @@ test('Audio respects mute, cancels playback and works without Web Audio',()=>{
  const context=vm.createContext({console,location:{hash:''},window:{AudioContext:FakeContext,addEventListener(){}},
   document:{body:element,querySelector(){return element},querySelectorAll(){return []},addEventListener(){}}});
  const run=source=>vm.runInContext(source,context);
- for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
+ for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','voice.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
  run('playDiceSound(diceFX.plan())');
  assert.deepEqual(events,['channel 0','channel 1','start']);
  run("handle({dataset:{do:'sound'}});playDiceSound(diceFX.plan())");
@@ -285,7 +285,7 @@ test('The client shows the proper auction actions, end confirmation and results'
  function stub(){return {innerHTML:'',classList:{add(){},toggle(){}},querySelector(){return stub()},close(){this.open=false},showModal(){this.open=true}}}
  const context=vm.createContext({crypto:globalThis.crypto,structuredClone,console,location:{hash:'',protocol:'https:'},window:{addEventListener(){}},document:{body:stub(),addEventListener(){},querySelectorAll(){return []},querySelector(q){if(q.startsWith('['))return null;if(!nodes.has(q))nodes.set(q,stub());return nodes.get(q)}}});
  const run=source=>vm.runInContext(source,context);
- for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
+ for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','voice.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
  const panel=()=>nodes.get('#panel').innerHTML;
  const dialog=()=>nodes.get('#dialog').innerHTML;
  context.startState=startAuction(2);
@@ -475,4 +475,81 @@ test('Rent debt uses the actual hotel tariff and does not debit twice',()=>{
  s.lots[37].owner=s.lots[39].owner=1;s.lots[37].b=s.lots[39].b=5;
  move(s,39);assert.equal(s.phase,'debt');assert.equal(s.bills[0].n,200000);
  assert.equal(s.players[0].cash,150000);assert.equal(s.players[1].cash,150000);
+});
+
+function voiceClient(t,base,auth){
+ const ws=new (require('faye-websocket').Client)('ws://'+base+'/voice',[],{headers:{Origin:'http://'+base}});
+ const events=[],watchers=[];
+ const push=payload=>{
+  events.push(payload);
+  for(const f of [...watchers])f();
+ };
+ ws.on('open',()=>ws.send(JSON.stringify(auth)));
+ ws.on('message',e=>push(typeof e.data==='string'?JSON.parse(e.data):e.data));
+ ws.on('close',e=>push({closed:e.code}));
+ t.after(()=>ws.close());
+ function wait(predicate){
+  return new Promise((resolve,reject)=>{
+   const timer=setTimeout(()=>reject(Error('Voice event timeout: '+predicate+' '+JSON.stringify(events.map(e=>e.closed||e.members?.length||e.length)))),3000);
+   const find=()=>{
+    const i=events.findIndex(predicate);if(i<0)return;
+    clearTimeout(timer);
+    watchers.splice(watchers.indexOf(find),1);
+    resolve(events.splice(i,1)[0]);
+   };
+   watchers.push(find);find();
+  });
+ }
+ return {ws,wait,events};
+}
+async function voiceServer(t,game){
+ const server=makeServer(game);
+ await new Promise((resolve,reject)=>server.once('error',reject).listen(0,'127.0.0.1',resolve));
+ t.after(()=>server.close());
+ return '127.0.0.1:'+server.address().port;
+}
+test('Six voice participants share audio only at their table, with no echo or game revision changes',async t=>{
+ const {game,players,view,go}=group(t,6);
+ const base=await voiceServer(t,game);
+ const peer=players.map(p=>voiceClient(t,base,p));
+ const outsider=seat(8);outsider.code=game.request('create',outsider).code;
+ const other=voiceClient(t,base,outsider);
+ await other.wait(e=>e.members?.length===1);
+ await Promise.all(peer.map(p=>p.wait(e=>e.members?.length===6)));
+ const invalid=voiceClient(t,base,{...players[1],token:seat(9).token});
+ await invalid.wait(e=>e.closed===4003);
+ const old=view(0),packet=Buffer.alloc(640,153);
+ peer[0].ws.send(Buffer.alloc(640,13));
+ peer[0].ws.send('talk');peer[0].ws.send(packet);
+ const delivered=await Promise.all(peer.slice(1).map(p=>p.wait(Buffer.isBuffer)));
+ for(const frame of delivered){
+  assert.equal(frame.length,641);assert.equal(frame[0],old.state.players[0].color);
+  assert.deepEqual(frame.subarray(1),packet);
+ }
+ peer[0].ws.send('mute');peer[0].ws.send(Buffer.alloc(640,35));peer[0].ws.send('talk');
+ await peer[1].wait(e=>e.members?.some(m=>!m.muted));
+ peer[0].ws.send(Buffer.alloc(640,42));
+ assert.equal((await peer[1].wait(Buffer.isBuffer))[1],42);
+ assert.equal(other.events.filter(Buffer.isBuffer).length,0);
+ assert.equal(peer[0].events.filter(Buffer.isBuffer).length,0);
+ assert.deepEqual(view(0).state,old.state);
+ assert.equal(view(0).chat,null);
+ go(0,'remove',old.rev,{i:2});
+ await peer[2].wait(e=>e.closed===4003);
+ const replacement=voiceClient(t,base,players[0]);
+ await peer[0].wait(e=>e.closed===4009);
+ await replacement.wait(e=>e.members?.length===5);
+ game.request('leave',players[0]);await replacement.wait(e=>e.closed===4003);
+});
+test('Speech encoder downsamples an audio signal, emits 40 ms frames and suppresses silence',()=>{
+ let Worklet;
+ const frames=[];
+ class AudioWorkletProcessor{constructor(){this.port={postMessage:f=>frames.push(new Uint8Array(f))}}}
+ const context=vm.createContext({sampleRate:48000,AudioWorkletProcessor,registerProcessor:(name,C)=>{Worklet=C}});
+ vm.runInContext(fs.readFileSync(path.join(__dirname,'voice-worklet.js'),'utf8'),context);
+ const mic=new Worklet();
+ for(let i=0;i<30;i++)mic.process([[new Float32Array(128)]]);
+ assert.equal(frames.length,0);
+ for(let i=0;i<60;i++)mic.process([[Float32Array.from({length:128},(_,j)=>.3*Math.sin((i*128+j)*Math.PI*2*500/48000))]]);
+ assert.equal(frames.length,4);assert(frames.every(a=>a.length===640&&a.some(v=>v>200)&&a.some(v=>v<60)));
 });

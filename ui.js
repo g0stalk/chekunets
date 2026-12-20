@@ -57,8 +57,8 @@ const btn=(a,txt,cls='secondary',extra='')=>`<button type="button" class="${cls}
 const ib=(a,k,title)=>btn(a,icon(k),'',`title="${title}" aria-label="${title}"`);
 const cmd=(a,txt,cls='primary',more='')=>btn('cmd',txt,cls,'data-cmd="'+a+'" '+more);
 function nav(){
- $('#nav').innerHTML=(S?roomChat.button():'')+btn('help',icon('book')+'<span>Как играть</span>','help')+ib('sound',sound?'sound':'mute',sound?'Выключить звук':'Включить звук')+ib('zoom','zoom','Увеличить поле')+ib('full','expand','На весь экран')+(S?ib('menu','menu','Меню партии'):'');
- roomChat.sync();
+ $('#nav').innerHTML=(S?roomChat.button():'')+(S&&!S.local?voice.button():'')+btn('help',icon('book')+'<span>Как играть</span>','help')+ib('sound',sound?'sound':'mute',sound?'Выключить звук':'Включить звук')+ib('zoom','zoom','Увеличить поле')+ib('full','expand','На весь экран')+(S?ib('menu','menu','Меню партии'):'');
+ roomChat.sync();voice.sync();
 }
 function modal(title,content){
  dialog.innerHTML='<div class="between dialogtitle"><h2>'+esc(title)+'</h2>'+btn('close',icon('close'),'x','aria-label="Закрыть"')+'</div><div class="col">'+content+'</div><div class="error" role="alert"></div>';
@@ -100,7 +100,7 @@ function local(){
  ${btn('localstart',icon('dice')+'Начать игру','primary')}`);
 }
 function statusLine(){
- roomChat.sync();
+ roomChat.sync();voice.sync();
  const el=$('#status');
  if(el)el.textContent=S?.local?'На одном экране':online?'В сети':S?'Связь потеряна. Переподключаемся…':'Ждём ответ сервера…';
  document.querySelectorAll('[data-peer]').forEach(x=>{x.hidden=!!peers[x.dataset.peer]&&Date.now()-peers[x.dataset.peer]<29000});
@@ -294,6 +294,8 @@ function rules(){
  <p>За столом от 2 до 6 игроков. У каждого 150 000 ₸. Первым ходит ведущий. По очереди бросайте два кубика и двигайтесь от старта влево. За каждый круг получите 20 000 ₸.</p>
  <h3>Чат стола</h3>
  <p>Откройте чат вверху экрана. Отправьте сообщение кнопкой со стрелкой или клавишей Enter. Участники стола видят последние 80 сообщений. Новая партия начинается с пустым чатом.</p>
+ <h3>Голосовой чат</h3>
+ <p>За онлайн-столом нажмите «Голос». Выберите «С микрофоном» или «Только слушать». Свернув панель, вы остаётесь в разговоре. Откройте её снова, чтобы отключить микрофон или выйти. Нажмите на динамик рядом с именем, чтобы отключить звук этого игрока. Звуки игры регулируются отдельно.</p>
  <h3>Покупка и рента</h3>
  <p>Покупайте свободные участки или выставляйте на аукцион. Участвуют все, включая отказавшегося от покупки. На чужих участках рента спишется автоматически.</p>
  <p>Нажмите на город, чтобы узнать цены. Если все города одного цвета у одного владельца, рента без построек удваивается. После застройки действует отдельный тариф за каждый уровень. На заложенном объекте рента равна нулю.</p>
@@ -329,7 +331,8 @@ function confirmEnd(){
 }
 async function handle(b){
  const a=b.dataset.do,i=Number(b.dataset.i);
- if(a==='chat'){roomChat.toggle();return}
+ if(a==='voice'){voice.toggle();return}
+ if(a==='chat'){voice.toggle(false);roomChat.toggle();return}
  if(motion&&!['sound','full'].includes(a))render();
  switch(a){
  case 'create':case 'join':nickname=$('#name').value;invite=codeFrom($('#code')?.value||'');tab=a;home();break;
@@ -628,5 +631,5 @@ async function walk(m,player,next,path){
 document.addEventListener('visibilitychange',()=>{
  if(document.hidden){effects.stop();if(motion)render();else stopMotion()}
 });
-roomChat.init();
+roomChat.init();voice.init();
 render();
