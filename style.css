@@ -1,14 +1,14 @@
 *{box-sizing:border-box}
 :root{--ink:#123b36;--muted:#607771;--green:#006454;--light:#e8f4ee;--line:#dce5df;--wide:clamp(345px,29vw,430px);--gap:clamp(18px,2.4vw,48px);
  --room:min(1040px,max(560px,calc(100dvh - 112px)));
- --size:min(calc(var(--room)*1.32),calc(100vw - var(--wide) - var(--gap) - 48px));
+ --size:min(calc(var(--room)*1.32),calc(100vw - var(--wide) - var(--gap) - clamp(64px,7.4vw,138px)));
  --height:min(var(--room),calc(var(--size)*1.06));
  font-family:Manrope,"Segoe UI",Roboto,Arial,sans-serif;color:var(--ink);background:#eff3ed}
-body{margin:0;min-height:100dvh;background:radial-gradient(ellipse at 32% 45%,#fcfcf6 0%,transparent 65%),radial-gradient(ellipse at 100% 100%,#e0ebe0,transparent 58%),#f2f5ef;-webkit-font-smoothing:antialiased}
+body{margin:0;min-height:100dvh;isolation:isolate;background:#e7efe6;-webkit-font-smoothing:antialiased}
 button,input,select{font:inherit;color:inherit}button{display:inline-flex;align-items:center;justify-content:center;gap:9px;cursor:pointer;background:none;border:0;padding:0;transition:background .16s,box-shadow .16s,transform .16s;color:inherit;font-weight:600;touch-action:manipulation}
 button:disabled{opacity:.5;cursor:default}button:active:not(:disabled){transform:translateY(1px)}:focus-visible{outline:3px solid #e6a438;outline-offset:3px}
 .icon{width:20px;height:20px;flex-shrink:0;vertical-align:middle}
-header{height:74px;background:#ffffffba;border-bottom:1px solid #163b321a}
+header{height:74px;background:#ffffffa8;border-bottom:1px solid #163b321a}
 .top,main{margin:auto;display:flex;align-items:center;justify-content:space-between}
 .top{height:100%;width:min(100% - 7vw,1490px)}
 .brand{font-family:"Arial Black","Segoe UI",Arial,sans-serif;letter-spacing:1px;font-weight:1000;font-size:23px;display:flex;align-items:center;gap:10px;color:#045348}
@@ -61,7 +61,7 @@ main{width:fit-content;gap:var(--gap);min-height:calc(100dvh - 75px);padding:16p
 .tile.start svg:not(.pawn){width:4.5cqw}
 .tile.corner .caption{width:88%}
 .middle{grid-area:2/2/11/11;position:relative;background:radial-gradient(ellipse,#fffdf2,#fcf5e5 70%,#f1e7cd);overflow:hidden;display:grid;justify-items:center}
-.logo{position:absolute;width:86%;height:57%;object-fit:contain;top:5.5%;mix-blend-mode:multiply;mask-image:linear-gradient(transparent 0,#000 3%,#000 100%),linear-gradient(to right,transparent,#000 23%,#000 77%,transparent);mask-composite:intersect}
+.logo{position:absolute;width:min(86%,54cqh);height:57%;object-fit:contain;top:5.5%;mix-blend-mode:multiply;mask-image:linear-gradient(transparent,#000 7%,#000 94%,transparent),linear-gradient(to right,transparent,#000 12%,#000 88%,transparent);mask-composite:intersect}
 .ornament{position:absolute;inset:2.6%;border:1px solid #45897977;border-radius:3%;box-shadow:0 0 0 .44cqw #fcf4e3,0 0 0 .56cqw #a5894d88}
 .ornament i{position:absolute;background:#fff8e6;width:1.65cqw;aspect-ratio:1;transform:rotate(45deg);border:1px solid #217966;box-shadow:inset 0 0 0 .29cqw #fcf3dc,inset 0 0 0 2cqw #b99550}
 .ornament i:nth-child(odd){left:.4%}.ornament i:nth-child(even){right:.4%}.ornament i:nth-child(-n+2){top:.4%}.ornament i:nth-child(n+3){bottom:.4%}
@@ -200,7 +200,7 @@ dialog{padding:20px}.actions{gap:7px}.list .pawn{height:31px}.turn p{font-size:1
 .tile .caption{font-variant-numeric:tabular-nums}
 .play .list .active{box-shadow:inset 3px 0 #08755f}
 @media(min-width:941px){.playing main{align-items:flex-start}.playing main>*{margin-top:auto;margin-bottom:auto}}
-@media(max-width:940px){.setup{position:relative;overflow:hidden}.setup h1{max-width:84%}.setup:before{content:'';position:absolute;top:15px;right:13px;width:62px;height:53px;opacity:.13;background:repeating-conic-gradient(from 6deg,#046858 0 6deg,transparent 6deg 30deg);mask-image:radial-gradient(circle,transparent 0 30%,black 31% 57%,transparent 58%);pointer-events:none}}
+@media(max-width:940px){.setup{position:relative;overflow:hidden}.setup h1{max-width:84%}.setup:before{content:'';position:absolute;top:10px;right:9px;width:clamp(46px,13vw,64px);aspect-ratio:1;opacity:.72;background:url("pieces.webp") 100% 50% / 300% 300% no-repeat;transform:rotate(29deg);filter:drop-shadow(0 3px 3px #84562d33) blur(1.05px);pointer-events:none}}
 
 .invite .code{letter-spacing:.16em;font-size:26px;font-family:Consolas,monospace;text-align:center;padding:5px 0}
 .list .between button.x{width:32px;height:32px;justify-content:center;flex:none;padding:6px;border-radius:10px}
@@ -259,7 +259,7 @@ dialog:has(.zoomScroll) .dialogtitle{margin:0 3px 12px}
 @media(min-width:941px) and (max-width:1160px){
  :root{
   --wide:clamp(298px,31.4vw,345px);--gap:16px;
-  --size:min(calc(var(--room)*1.32),calc(100vw - var(--wide) - var(--gap) - 28px));
+  --size:min(calc(var(--room)*1.32),calc(100vw - var(--wide) - var(--gap) - 5.6vw));
   --height:min(var(--room),calc(var(--size)*1.13));
  }
  .top{width:calc(100% - 34px)}
@@ -437,3 +437,67 @@ nav #voiceButton.speaking:after{background:#26cd7c}
 .listenToggle:hover{background:#dcece3}
 .voiceMember .listenToggle .icon{width:16px}
 #voiceMembers{max-height:42dvh;overflow-y:auto;overscroll-behavior:contain}
+
+/* A single transparent sheet, with one object per cell. The props stay behind the controls. */
+.tableScenery,.boardScenery{position:absolute;inset:0;overflow:hidden;pointer-events:none;user-select:none}
+.tableScenery{
+ position:fixed;z-index:-1;
+ background:radial-gradient(ellipse at 39% 40%,#fffdf3 4%,transparent 66%),
+   radial-gradient(ellipse at 91% 93%,#b8d8cc,transparent 59%),
+   linear-gradient(125deg,#c4dfd4,#f7f3e5 66%,#e1eddb)
+}
+.prop{
+ position:absolute;left:var(--x);top:var(--y);width:var(--w);aspect-ratio:1;
+ background-image:url("pieces.webp");background-size:300% 300%;background-repeat:no-repeat;
+ transform:translate(-50%,-50%) rotate(var(--tilt,0deg));opacity:var(--alpha,.8);
+ filter:drop-shadow(1px 10px 9px #3428103d) blur(var(--soft,3px))
+}
+.propDie{background-position:0 0}
+.propRed{background-position:50% 0}
+.propNotes{background-position:100% 0}
+.propHouse{background-position:0 50%}
+.propCoin{background-position:50% 50%}
+.propDice{background-position:100% 50%}
+.propBundle{background-position:0 100%}
+.propTeal{background-position:50% 100%}
+.propHotel{background-position:100% 100%}
+.tableScenery .propDie{--x:2.2%;--y:19%;--w:clamp(113px,11vw,235px);--tilt:-18deg;--soft:2.8px}
+.tableScenery .propNotes{--x:1.7%;--y:55%;--w:clamp(136px,14vw,330px);--tilt:54deg;--soft:4px}
+.tableScenery .propTeal{--x:4%;--y:94%;--w:clamp(144px,14vw,304px);--tilt:-8deg;--soft:4.5px}
+.tableScenery .propCoin{--x:31%;--y:5%;--w:clamp(64px,7.7vw,142px);--tilt:17deg;--soft:2.3px}
+.tableScenery .propHouse{--x:61%;--y:8%;--w:clamp(89px,10vw,185px);--tilt:17deg;--soft:3.6px;--alpha:.63}
+.tableScenery .propRed{--x:96%;--y:20%;--w:clamp(134px,14vw,270px);--tilt:-48deg;--soft:3.6px}
+.tableScenery .propBundle{--x:99%;--y:58%;--w:clamp(124px,12vw,275px);--tilt:-19deg;--soft:3.5px}
+.tableScenery .propDice{--x:94%;--y:92%;--w:clamp(148px,15vw,300px);--tilt:36deg;--soft:2.8px}
+.tableScenery .propHotel{--x:69%;--y:96%;--w:clamp(104px,9vw,213px);--tilt:-18deg;--soft:4px;--alpha:.59}
+.boardScenery{inset:2.8%;border-radius:3%}
+.boardScenery .prop{
+ filter:drop-shadow(0 .8cqw .6cqw #73572e47) blur(var(--soft,clamp(1.1px,.25cqw,3.5px)))
+}
+.boardScenery .propNotes{--x:13%;--y:20%;--w:24%;--tilt:-9deg;--alpha:.74}
+.boardScenery .propCoin{--x:11%;--y:54%;--w:12%;--tilt:9deg;--alpha:.56;--soft:clamp(.85px,.2cqw,3px)}
+.boardScenery .propRed{--x:89%;--y:22%;--w:21%;--tilt:-6deg;--alpha:.51}
+.boardScenery .propDie{--x:91%;--y:52%;--w:16%;--tilt:25deg;--alpha:.7}
+/* When the board is nearly square, tuck the two lower props under the wordmark. */
+@container (aspect-ratio < 1.14){
+ .boardScenery .propCoin{--x:13%;--y:63%;--w:11%}
+ .boardScenery .propDie{--x:89%;--y:62%;--w:13%}
+ .boardScenery .propNotes{--x:12%;--y:17%;--w:21%;--alpha:.64}
+ .boardScenery .propRed{--x:91%;--y:18%;--w:18%}
+}
+@media(max-width:940px){
+ .tableScenery .propCoin{--x:41%;--y:7%}
+ .tableScenery .propRed{--x:93%;--y:14%;--tilt:5deg}
+ .tableScenery .propDie{--x:6%;--y:17%}
+ .tableScenery .propTeal{--x:7%;--y:84%}
+ .tableScenery .propNotes{--x:5%;--y:47%}
+ .tableScenery .propHouse{--x:62%;--y:69%}
+ .tableScenery .propBundle{--y:45%}
+ .tableScenery .propHotel{display:none}
+}
+@media(max-width:540px){
+ .tableScenery .propCoin{display:none}
+ .tableScenery .propDie{--y:9%;--w:96px;--soft:2px}
+ .tableScenery .propRed{--y:10%;--w:116px;--soft:2.5px}
+}
+@media(forced-colors:active){.tableScenery,.boardScenery{display:none}}

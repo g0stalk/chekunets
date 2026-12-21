@@ -70,7 +70,12 @@ function center(s,preview){
  const dice=preview
   ? '<button type="button" class="dice" data-do="previewDice" title="Пробный бросок" aria-label="Пробный бросок">'+cubes+'</button>'
   : '<div class="dice" role="img" aria-label="Кубики '+d.join(' и ')+'">'+cubes+'</div>';
- return `<div class="middle"><div class="ornament"><i></i><i></i><i></i><i></i></div>
+ return `<div class="middle">
+ <div class="boardScenery" aria-hidden="true">
+  <i class="prop propNotes"></i><i class="prop propCoin"></i>
+  <i class="prop propRed"></i><i class="prop propDie"></i>
+ </div>
+ <div class="ornament"><i></i><i></i><i></i><i></i></div>
  <img class="logo" src="${asset('mark.webp')}" alt="Чекунец">
  <div class="stillLife">${stack('event')}${dice}${stack('fund')}</div></div>`
 }

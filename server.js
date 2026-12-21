@@ -132,7 +132,7 @@ function buildService(file){
 }
 const mime={html:'text/html; charset=utf-8',js:'text/javascript; charset=utf-8',css:'text/css; charset=utf-8',webp:'image/webp',pdf:'application/pdf'};
 const files=new Map();
-for(const name of ['index.html','rules.js','network.js','art.js','dice.js','chat.js','effects.js','voice.js','voice-worklet.js','ui.js','style.css'])files.set('/'+name,fs.readFileSync(path.join(__dirname,name)));
+for(const name of ['index.html','rules.js','network.js','art.js','dice.js','chat.js','effects.js','voice.js','voice-worklet.js','ui.js','style.css','pieces.webp'])files.set('/'+name,fs.readFileSync(path.join(__dirname,name)));
 for(const [name,data] of Object.entries(require('./images.json')))files.set('/cards/'+name,Buffer.from(data,'base64'));
 function makeServer(service){
  const rates=new Map();
@@ -150,7 +150,7 @@ function makeServer(service){
     if(url==='/health')return reply(200,{ok:true});
     const file=files.get(url);if(!file)return reply(404,{error:'Страница не найдена'});
     res.setHeader('Content-Type',mime[url.split('.').pop()]);
-    if(url.startsWith('/cards/'))res.setHeader('Cache-Control','public,max-age=86400');
+    if(url.startsWith('/cards/')||url==='/pieces.webp')res.setHeader('Cache-Control','public,max-age=86400');
     res.setHeader('Content-Length',file.length);res.end(req.method==='HEAD'?undefined:file);return;
    }
    if(req.method!=='POST'||!url.startsWith('/api/'))reject('Команда не найдена.',404);
