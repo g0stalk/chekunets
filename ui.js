@@ -60,13 +60,52 @@ function nav(){
  $('#nav').innerHTML=(S?roomChat.button():'')+(S&&!S.local?voice.button():'')+btn('help',icon('book')+'<span>Как играть</span>','help')+ib('sound',sound?'sound':'mute',sound?'Выключить звук':'Включить звук')+ib('zoom','zoom','Увеличить поле')+ib('full','expand','На весь экран')+(S?ib('menu','menu','Меню партии'):'');
  roomChat.sync();voice.sync();
 }
-function modal(title,content){
- dialog.innerHTML='<div class="between dialogtitle"><h2>'+esc(title)+'</h2>'+btn('close',icon('close'),'x','aria-label="Закрыть"')+'</div><div class="col">'+content+'</div><div class="error" role="alert"></div>';
- if(!dialog.open)dialog.showModal();dialog.scrollTop=0;
+// An inspection belongs to the viewer. Incoming game revisions can change
+// its content, but must never dismiss it or open one the viewer already closed.
+let inspection=null;
+function modal(title,content,view=null){
+ const refreshing=dialog.open&&view&&view===inspection;
+ const scroll=refreshing?dialog.scrollTop:0;
+ const focused=refreshing?document.activeElement?.dataset:null;
+ inspection=view;
+ if(!refreshing||view.content!==content){
+  dialog.innerHTML='<div class="between dialogtitle"><h2>'+esc(title)+'</h2>'+btn('close',icon('close'),'x','aria-label="Закрыть"')+'</div>'+
+   (view?'<div class="viewTurn" role="status"></div>':'')+
+   '<div class="col">'+content+'</div><div class="error" role="alert"></div>';
+  if(view){view.room=room;view.content=content}
+  if(!dialog.open)dialog.showModal();
+  if(focused?.do){
+   const buttons=[...dialog.querySelectorAll('button[data-do]')];
+   const same=buttons.find(({dataset:d})=>d.do===focused.do&&d.i===focused.i&&d.cmd===focused.cmd);
+   (same||buttons[0])?.focus({preventScroll:true});
+  }
+ }
+ if(view&&S&&!S.local&&S.phase!=='lobby'&&!finished(S)){
+  const a=actor(S),status=dialog.querySelector('.viewTurn');
+  const message=allowed(a)?({trade:'Вам предложили обмен',auction:'Ваш ответ на аукционе',debt:'Вам нужно погасить долг'})[S.phase]||'Ваш ход':
+   (S.phase==='auction'||S.phase==='trade'?'Отвечает · ':'Ходит · ')+S.players[a].name;
+  if(status.textContent!==message)status.textContent=message;
+  status.classList.toggle('mine',allowed(a));
+ }
+ dialog.scrollTop=scroll;
+}
+function refreshDialog(){
+ const view=inspection;
+ if(dialog.open&&view&&S&&room===view.room&&S.phase!=='lobby'&&!finished(S)){
+  if(view.tile!=null)return tileInfo(view.tile,view);
+  if(view.player!=null){
+   const i=S.players.findIndex(p=>p.id===view.player);
+   if(i>=0)return bag(i,view);
+  }
+  if(view.card!=null)return cardInfo(view.card,view);
+  if(view.deck)return deckInfo(view.deck,view);
+ }
+ inspection=null;
+ if(dialog.open)dialog.close();
 }
 function render(){
  stopMotion();
- dialog.close();nav();
+ refreshDialog();nav();
  board.innerHTML=boardHTML(S,!S&&!link);
  document.body.classList.toggle('playing',!!S&&S.phase!=='lobby');
  fitLabels(board);
@@ -246,7 +285,7 @@ function propertyCard(t){
   '<div><dt>Залог</dt><dd>'+money(t.loan)+'</dd></div><div><dt>Выкуп из залога</dt><dd>'+money(t.repay)+'</dd></div></dl>'+
   '<p>'+rule+'</p></section>';
 }
-function tileInfo(i){
+function tileInfo(i,view={tile:i}){
  const t=tiles[i],l=S?.lots[i],p=l?.owner;
  let text=t.group!=null?propertyCard(t):t.img?imgCard(t.img,t.name):'<div class="symbol">'+symbol(t.kind)+'</div><p>'+({
   start:'За каждый проход через старт или остановку на нём банк начисляет 20 000 ₸.',
@@ -274,9 +313,9 @@ function tileInfo(i){
   }
  }
  if(S&&S.phase==='buy'&&current(S).pos===i&&allowed(S.turn))text+=cmd('buy','Купить за '+money(t.price),'primary',current(S).cash<t.price?'disabled':'')+cmd('auction','Выставить на аукцион','secondary');
- modal(t.name,text)
+ modal(t.name,text,view)
 }
-function bag(i){
+function bag(i,view={player:S.players[i].id}){
  const u=S.players[i],lots=own(S,i);
  let text='<h3>'+money(u.cash)+'</h3>';
  text+=lots.length?lots.map(t=>{
@@ -284,7 +323,14 @@ function bag(i){
  }).join(''):'<p>Пока нет имущества</p>';
  if(u.held.length)text+='<h3>Карты на руках</h3>'+u.held.map(j=>btn('held',esc(cards[j][0]),'secondary','data-i="'+j+'"')).join('');
  if(lots.length&&!finished(S))text+='<p class="info">Откройте карточку, чтобы управлять объектом во время своего хода.</p>';
- modal(u.name,text)
+ modal(u.name,text,view)
+}
+function cardInfo(k,view={card:k}){
+ modal(cards[k][0],imgCard('o'+k,cards[k][2]),view);
+}
+function deckInfo(k,view={deck:k}){
+ const event=k==='event';
+ modal(event?'Событие':'Городской фонд','<div class="symbol">'+symbol(k)+'</div><p>'+(event?'Путешествия, неожиданные расходы и бонусные ходы.':'Премии, городские проекты, ремонты и выплаты другим игрокам.')+'</p><p>В колоде 16 карт. Когда фишка останавливается на такой клетке, открывается верхняя карта.</p>',view);
 }
 function tradeForm(target){
  let a=actor(S),ids=live(S).filter(i=>i!==a),b=target??ids[0];
@@ -340,7 +386,7 @@ async function handle(b){
  const a=b.dataset.do,i=Number(b.dataset.i);
  if(a==='voice'){voice.toggle();return}
  if(a==='chat'){voice.toggle(false);roomChat.toggle();return}
- if(motion&&!['sound','full'].includes(a))render();
+ if(motion&&!['sound','full','tile','bag','held','deck','close'].includes(a))render();
  switch(a){
  case 'create':case 'join':nickname=$('#name').value;invite=codeFrom($('#code')?.value||'');tab=a;home();break;
  case 'pick':color=i;$('.picker').outerHTML=picker();break;
@@ -357,7 +403,12 @@ async function handle(b){
   if(prev.local){host=true;room='local';me='0';S=storage.get('save:local');render()}
   else await connectRoom(prev.room,false,storage.get('user'),true);break
  }
- case 'cmd':submit({cmd:b.dataset.cmd==='pass'?'bid':b.dataset.cmd,i,n:0});break;
+ case 'cmd':{
+  const view=dialog.open&&inspection,rev=S.rev;
+  await submit({cmd:b.dataset.cmd==='pass'?'bid':b.dataset.cmd,i,n:0});
+  if(view&&inspection===view&&S?.rev!==rev)dialog.close();
+  break
+ }
  case 'endPrompt':confirmEnd();break;
  case 'acceptBid':submit({cmd:'acceptBid',n:Number(b.dataset.price)});break;
  case 'bid':{
@@ -376,11 +427,8 @@ async function handle(b){
  }
  case 'remove':modal('Освободить место?', '<p>'+esc(S.players[i].name)+' покинет стол и сможет присоединиться заново по коду.</p>'+cmd('remove','Освободить место','danger','data-i="'+i+'"')+btn('close','Отмена'));break;
  case 'history':modal('История партии',S.log.map(str=>'<div class="history">'+esc(str)+'</div>').join(''));break;
- case 'showCard':case 'held':{const k=i||S.card;modal(cards[k][0],imgCard('o'+k,cards[k][2]));break}
- case 'deck':{
-  let event=b.dataset.k==='event';
-  modal(event?'Событие':'Городской фонд','<div class="symbol">'+symbol(b.dataset.k)+'</div><p>'+(event?'Путешествия, неожиданные расходы и бонусные ходы.':'Премии, городские проекты, ремонты и выплаты другим игрокам.')+'</p><p>В колоде 16 карт. Когда фишка останавливается на такой клетке, открывается верхняя карта.</p>');break
- }
+ case 'showCard':case 'held':cardInfo(i||S.card);break;
+ case 'deck':deckInfo(b.dataset.k);break;
  case 'copy':case 'link':{
   const str=a==='copy'?formatCode(room):location.origin+location.pathname+'#'+room;
   try{await navigator.clipboard.writeText(str);notify('Скопировано')}catch{modal('Приглашение','<input id="copybox" readonly value="'+esc(str)+'"><p>Скопируйте выделенный текст и отправьте друзьям.</p>');$('#copybox').select()}break
@@ -494,7 +542,7 @@ function announceTurn(before,next){
  const extra=(before?.phase==='end'&&before.extra&&next.phase==='roll')||
   (before?.phase==='card'&&next.phase==='bonus');
  if(!first&&!extra&&(!before||before.turn===next.turn))return;
- if(first||next.local||allowed(next.turn))showBoard();
+ if(!dialog.open&&(first||next.local||allowed(next.turn)))showBoard();
  const p=current(next),mine=!next.local&&allowed(next.turn);
  const label=extra?'Ещё один бросок':mine?'Ваш ход':first?'Первый ход':'Сейчас ходит';
  effects.cue('turn');
@@ -523,9 +571,10 @@ function presentChange(before,next){
 async function playChange(before,next,rolled,path){
  const m=motion={animations:[]};
  try{
-  dialog.close();
-  panel.inert=board.inert=true;
-  if(allowed(before.turn))showBoard();
+  refreshDialog();
+  // Other players may still browse the board and portfolios during the roll.
+  panel.inert=board.inert=allowed(before.turn);
+  if(!dialog.open&&allowed(before.turn))showBoard();
   const player=current(before),turn=panel.querySelector('.turn');
   turn.classList.add('showProgress');
   const progress=document.createElement('div');

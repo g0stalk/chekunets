@@ -37,9 +37,9 @@ const artwork={
 };
 function symbol(k){return '<svg aria-hidden="true" viewBox="0 0 48 48" fill="currentColor">'+artwork[k==='visit'?'jail':k]+'</svg>'}
 let serial=0;
-function pawn(color){
+function pawn(color,active=false){
  const c=pawnColors[color],id='p'+(++serial);
- return `<svg class="pawn" data-piece="${color}" style="color:${c}" viewBox="0 0 52 64" aria-hidden="true">
+ return `<svg class="pawn${active?' currentPawn':''}" data-piece="${color}" style="color:${c}" viewBox="0 0 52 64" aria-hidden="true">
  <defs>
  <linearGradient id="${id}a"><stop stop-color="#000" stop-opacity=".26"/><stop offset=".23" stop-color="#fff" stop-opacity=".3"/><stop offset=".51" stop-color="#fff" stop-opacity=".01"/><stop offset=".83" stop-opacity=".22"/><stop offset="1" stop-opacity=".44"/></linearGradient>
  <radialGradient id="${id}b" cx=".28" cy=".2" r=".83"><stop stop-color="white" stop-opacity=".6"/><stop offset=".5" stop-color="white" stop-opacity="0"/><stop offset=".85" stop-opacity=".14"/><stop offset="1" stop-opacity=".34"/></radialGradient>
@@ -75,22 +75,24 @@ function center(s,preview){
   <i class="prop propNotes"></i><i class="prop propCoin"></i>
   <i class="prop propRed"></i><i class="prop propDie"></i>
  </div>
- <div class="ornament"><i></i><i></i><i></i><i></i></div>
+ <div class="ornament" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
+ <div class="sparkles" aria-hidden="true"><i></i><i></i><i></i><i></i></div>
  <img class="logo" src="${asset('mark.webp')}" alt="Чекунец">
  <div class="stillLife">${stack('event')}${dice}${stack('fund')}</div></div>`
 }
 function boardHTML(s,preview=false){
  const active=s&&s.phase!=='lobby';
+ const leader=active&&!finished(s)?current(s):null;
  return center(s,preview)+tiles.map(t=>{
   const i=t.i,col=i<=10?11-i:i<=20?1:i<=30?i-19:11,row=i<=10?11:i<=20?21-i:i<=30?1:i-29;
   const side=col===1||col===11,corner=i%10===0,city=t.kind==='city',l=s?.lots[i];
   const visitors=active?s.players.filter(p=>!p.out&&p.pos===i):[];
   let title=({'Санкт-Петербург':'Санкт-<br>Петербург','Петропавловск':'Петро-<br>павловск','Электростанция':'Электро-<br>станция','Лос-Анджелес':'Лос-<br>Анджелес','Городской фонд':'Городской<br>фонд','Морской порт':'Морской<br>порт','В изолятор':'В изолятор'})[t.name]||t.name;
-  return `<button data-do="tile" data-i="${i}" class="tile ${side?'side':''} ${corner?'corner':''} ${t.kind} ${l?.m?'mortgaged':''} ${active&&i===current(s).pos?'landed':''}" style="grid-area:${row}/${col};--group:${colors[t.group]||'#fff9ec'}" title="${t.name} · ${t.price?money(t.price):'Подробнее'}">
+  return `<button data-do="tile" data-i="${i}" class="tile ${side?'side':''} ${corner?'corner':''} ${t.kind} ${l?.m?'mortgaged':''} ${i===leader?.pos?'landed':''}" style="grid-area:${row}/${col};--group:${colors[t.group]||'#fff9ec'}" title="${t.name} · ${t.price?money(t.price):'Подробнее'}">
    ${city?'<div class="photo"><img alt="" src="'+asset('city'+t.id+'.webp')+'"></div>':symbol(t.kind)}
    <div class="caption"><b>${title}</b>${t.price?'<small>'+money(t.price)+'</small>':i===0?'<small>+20 000 ₸</small>':i===10?'<small>В гостях</small>':''}</div>
    ${l?.owner>=0?`<span class="owner" style="--own:${pawnColors[s.players[l.owner].color]}">${l.m?'З':l.b===5?'О':l.b||''}</span>`:''}
-   ${visitors.length?`<span class="guests count${visitors.length}">${visitors.map(p=>pawn(p.color)).join('')}</span>`:''}
+   ${visitors.length?`<span class="guests count${visitors.length}">${visitors.map(p=>pawn(p.color,p===leader)).join('')}</span>`:''}
   </button>`;
  }).join('');
 }

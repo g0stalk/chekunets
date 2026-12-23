@@ -475,6 +475,103 @@ test('The client shows the proper auction actions, end confirmation and results'
  assert.doesNotMatch(panel(),/Сыграть ещё раз/);
 });
 
+function inspectionClient(){
+ const nodes=new Map();
+ function stub(){return {innerHTML:'',open:false,opened:0,closed:0,scrollTop:0,
+  classList:{add(){},remove(){},toggle(){}},querySelector(){return stub()},append(){},
+  close(){this.open=false;this.closed++},showModal(){this.open=true;this.opened++}}}
+ const context=vm.createContext({crypto:globalThis.crypto,structuredClone,console,location:{hash:'',protocol:'https:'},
+  window:{addEventListener(){}},document:{body:stub(),addEventListener(){},querySelectorAll(){return []},
+   querySelector(q){if(q.startsWith('['))return null;if(!nodes.has(q))nodes.set(q,stub());return nodes.get(q)}}});
+ const run=source=>vm.runInContext(source,context);
+ for(const name of ['rules.js','art.js','network.js','dice.js','effects.js','chat.js','voice.js','ui.js'])run(fs.readFileSync(path.join(__dirname,name),'utf8'));
+ const dialog=nodes.get('#dialog'),label=stub();
+ dialog.querySelector=()=>label;
+ run("room='TEST32';link={};me='a';S=newRoom();addPlayer(S,'a','Один',0);addPlayer(S,'b','Два',1);act(S,0,{cmd:'start'});S.phase='end';render()");
+ const send=changes=>run(`{const state=structuredClone(S);state.rev++;${changes};applyReply(link,{id:me,playersOnline:['a','b'],rev:state.rev,state})}`);
+ return {run,context,send,dialog,label};
+}
+
+test('An open deed survives a remote turn and reflects ownership, rent and permissions',async()=>{
+ const {run,send,dialog,label}=inspectionClient();
+ run('tileInfo(1)');
+ dialog.scrollTop=120;
+ const initial=dialog.innerHTML;
+ send("act(state,0,{cmd:'end'})");
+ assert.equal(dialog.innerHTML,initial);
+ assert.equal(label.textContent,'Ходит · Два');
+ assert.equal(dialog.open,true);
+ assert.equal(dialog.scrollTop,120);
+ send("state.players[1].pos=1;state.phase='buy';act(state,1,{cmd:'buy'})");
+ assert.match(dialog.innerHTML,/Владелец · <b>Два/);
+ assert.match(dialog.innerHTML,/currentRent/);
+ assert.doesNotMatch(dialog.innerHTML,/data-cmd="mortgage"/);
+ assert.equal(dialog.scrollTop,120);
+ send("state.lots[1].owner=0;act(state,1,{cmd:'end'})");
+ assert.equal(label.textContent,'Ваш ход');
+ assert.match(dialog.innerHTML,/data-cmd="mortgage"/);
+ assert.equal(dialog.opened,1);
+ assert.equal(dialog.closed,0);
+ await run("handle({dataset:{do:'close'}})");
+ send("state.phase='end'");
+ assert.equal(dialog.open,false);
+ assert.equal(dialog.opened,1);
+});
+
+test('Both portfolios stay on the selected player during purchases and reconnects',()=>{
+ for(const index of [0,1]){
+  const {run,send,dialog}=inspectionClient();
+  run('bag('+index+')');
+  const title=index?'Два':'Один';
+  dialog.scrollTop=73;
+  send("act(state,0,{cmd:'end'})");
+  send("state.players[1].pos=1;state.phase='buy';act(state,1,{cmd:'buy'});state.rev+=3");
+  assert.match(dialog.innerHTML,new RegExp('<h2>'+title+'</h2>'));
+  if(index){
+   assert.match(dialog.innerHTML,/Бахмут/);
+   assert.match(dialog.innerHTML,/144\s000/);
+  }else assert.match(dialog.innerHTML,/Пока нет имущества/);
+  assert.equal(dialog.scrollTop,73);
+  assert.equal(dialog.closed,0);
+  assert.equal(dialog.opened,1);
+  if(index)run('dialog.close()'); // Escape closes the native dialog directly.
+  send("act(state,0,{cmd:'finishGame'})");
+  assert.equal(dialog.open,false);
+  assert.equal(dialog.opened,1);
+ }
+});
+
+test('An opponent rolling dice never blocks browsing or dismisses an inspection',async()=>{
+ const {run,send,context,dialog}=inspectionClient();
+ send("act(state,0,{cmd:'end'})");
+ context.document.createElement=()=>({append(){},querySelector(){return {}}});
+ run("tileInfo(5);let finishRoll;rollCubes=()=>new Promise(resolve=>{finishRoll=resolve})");
+ const rolling=run("playChange(S,S,true,[])");
+ assert.equal(run('board.inert||panel.inert'),false);
+ assert.equal(dialog.open,true);
+ await run("handle({dataset:{do:'close'}})");
+ await run("handle({dataset:{do:'bag',i:'1'}})");
+ assert.equal(run('!!motion'),true);
+ assert.match(dialog.innerHTML,/<h2>Два<\/h2>/);
+ run('finishRoll()');
+ await rolling;
+ assert.equal(run('motion'),null);
+ assert.equal(dialog.open,true);
+ assert.equal(dialog.opened,2);
+ assert.equal(dialog.closed,1);
+});
+
+test('Local property commands close the deed only after the action succeeds',async()=>{
+ const {run,dialog}=inspectionClient();
+ run("S.local=true;S.phase='buy';S.players[0].pos=1;tileInfo(1)");
+ await run("handle({dataset:{do:'cmd',cmd:'buy'}})");
+ assert.equal(run('S.lots[1].owner'),0);
+ assert.equal(dialog.open,false);
+ run('tileInfo(1)');
+ await assert.rejects(run("handle({dataset:{do:'cmd',cmd:'build',i:'1'}})"));
+ assert.equal(dialog.open,true);
+});
+
 const chatKey=()=>crypto.randomBytes(12).toString('hex');
 test('Chat wakes listeners without invalidating turns or leaking into game state',t=>{
  const {game,players,code,go,view}=group(t,6);
