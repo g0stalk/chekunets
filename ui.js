@@ -190,7 +190,12 @@ function gameUI(){
   body=`<button class="lot" data-do="tile" data-i="${t.i}">${t.kind==='city'?'<img src="'+asset('city'+t.id+'.webp')+'" alt="">':symbol(t.kind)}<span>Свободно · ${money(t.price)}</span>${icon('info')}</button>`;
   if(ok)body+=play('buy','Купить за '+money(t.price),'primary',u.cash<t.price?'disabled':'')+play('auction','Выставить на аукцион','secondary');
  }else if(ph==='end'){
-  body='<p>'+esc(S.notice)+'</p>'+play('end',S.extra?'Дубль · ещё один ход':'Завершить ход');
+  const tax=S.steps?.tax;
+  body=tax?`<div class="taxReceipt" role="status">
+   <div class="between">За проход через старт <b>+${money(S.steps.startBonus)}</b></div>
+   <div class="between">${esc(tiles[S.steps.taxTile]?.name??t.name)} <b>−${money(tax)}</b></div>
+   <div class="between">Баланс <b>${money(p.cash)}</b></div></div>`:'<p>'+esc(S.notice)+'</p>';
+  body+=play('end',S.extra?'Дубль · ещё один ход':'Завершить ход');
  }else if(ph==='card'){
   let card=cards[S.card];title=card[0];
   body=`<div class="eventtext"><div class="between"><b>${esc(card[1])}</b>${btn('showCard','Карточка','textlink')}</div><p>${esc(card[2])}</p></div>`+play('card','Выполнить');
@@ -214,7 +219,9 @@ function gameUI(){
  <div class="turn col" style="--player:${pawnColors[u.color]}">
  <div class="between"><div class="row turnname">${pawn(u.color)}<div><div class="info">${ph==='auction'?(!S.local&&ok?'Ваш ответ':'Сейчас отвечает'):!S.local&&ok?'Ваш ход':'Сейчас ходит'}</div><h3>${esc(u.name)}</h3></div></div>
  ${S.dice.length&&ph!=='auction'?'<b class="result">'+S.dice.join(' + ')+' = '+sum(S)+'</b>':''}</div>
- <h2>${esc(title)}</h2>${body}
+ <h2>${esc(title)}</h2>
+ ${S.steps?.thirdDouble?'<div class="info">Третий дубль · после движения в изолятор</div>':''}
+ ${body}
  ${!ok?'<div class="info">Ждём решения игрока</div>':''}</div>
  <div class="between"><h3>Игроки</h3>${btn('history',icon('time')+'История','textlink')}</div>${playersList(false)}
  <div class="actions">${btn('bag',icon('house')+'Имущество','secondary','data-i="'+(S.local?a:selfIndex())+'"')}${tradeOk?btn('trade',icon('trade')+'Обмен'):''}</div></div>`;
@@ -291,7 +298,7 @@ function rules(){
  <p>Останьтесь последним игроком, который может платить по счетам.</p>
  <h3>Соберите друзей</h3>
  <p>Создайте стол и отправьте ссылку друзьям. Также можно выбрать «Войти по коду» и ввести шесть символов. Для игры рядом есть режим на одном экране.</p>
- <p>За столом от 2 до 6 игроков. У каждого 150 000 ₸. Первым ходит ведущий. По очереди бросайте два кубика и двигайтесь от старта влево. За каждый круг получите 20 000 ₸.</p>
+ <p>За столом от 2 до 6 игроков. У каждого 150 000 ₸. Первым ходит ведущий. По очереди бросайте два кубика и двигайтесь от старта влево. За каждый круг получите 20 000 ₸. Если в тот же ход вы попадёте на «Налог», банк сначала начислит 20 000 ₸ за старт, затем спишет 20 000 ₸ налога.</p>
  <h3>Чат стола</h3>
  <p>Откройте чат вверху экрана. Отправьте сообщение кнопкой со стрелкой или клавишей Enter. Участники стола видят последние 80 сообщений. Новая партия начинается с пустым чатом.</p>
  <h3>Голосовой чат</h3>
@@ -308,7 +315,7 @@ function rules(){
  <p>Соберите все города одного цвета. Откройте «Имущество», выберите город и стройте равномерно, по одному дому на каждом. После четырёх домов можно поставить отель. Банк располагает 32 домами и 12 отелями.</p>
  <p>Здания продаются в обратном порядке за полцены. Перед залогом и обменом уберите все постройки группы. Заложенный объект не приносит ренту. Если не получается покрыть долг, объявите банкротство.</p>
  <h3>Дубль и изолятор</h3>
- <p>Дубль даёт ещё один бросок. Три дубля подряд отправляют в изолятор. Для выхода заплатите 5 000 ₸, используйте карту или выбросьте дубль. После третьей неудачи банк спишет плату и фишка продолжит путь. Дубль для выхода не даёт дополнительного хода.</p>
+ <p>Первый и второй дубль подряд дают ещё один бросок. При третьем дубле подряд фишка проходит выпавшую сумму и затем отправляется в изолятор. Бонус за старт, налог и рента учитываются. Покупка и вытягивание карточки пропускаются. Для выхода заплатите 5 000 ₸, используйте карту или выбросьте дубль. После третьей неудачи банк спишет плату и фишка продолжит путь. Дубль для выхода не даёт дополнительного хода.</p>
  <h3>Связь</h3>
  <p>За столом можно играть с разных устройств. Сервер проверяет ходы и считает платежи. Если связь оборвётся, откройте ссылку в том же браузере, чтобы вернуться на своё место.</p>
  <p class="info">Сообщайте код только друзьям. Если все покинут сайт надолго или сервер перезапустится, партия может пропасть.</p>
@@ -461,10 +468,11 @@ function motionPath(before,next){
  const path=[];
  if(trace&&trace.start===from.pos&&trace.player===before.turn){
   for(let i=1;i<=Math.abs(trace.steps);i++)path.push((from.pos+i*Math.sign(trace.steps)+40)%40);
+  if(trace.thirdDouble&&path.at(-1)!==to.pos)path.push(to.pos);
  }else if(!from.jail&&to.jail&&to.pos===10){
-  // Landing on 30 ends at 10. A third double or a direct card skips that stop.
+  // A direct card skips the walk to the jail tile.
   const length=next.rolls>before.rolls?sum(next):before.card===31?3:before.card===26?-2:0;
-  if(!(before.doubles===2&&before.phase==='roll'&&next.dice[0]===next.dice[1])&&(from.pos+length+40)%40===30){
+  if(length&&(from.pos+length+40)%40===30){
    for(let i=1;i<=Math.abs(length);i++)path.push((from.pos+i*Math.sign(length)+40)%40);
   }
   path.push(10);
@@ -533,6 +541,7 @@ async function playChange(before,next,rolled,path){
   }
   if(path.length){
    if(!rolled)label.textContent='Перемещает фишку…';
+   if(next.steps?.thirdDouble)label.textContent='Третий дубль · '+sum(next)+' → изолятор';
    await walk(m,player,next,path);
    if(m!==motion)return;
   }
@@ -609,7 +618,12 @@ async function walk(m,player,next,path){
  const step=Math.min(275,4200/path.length);
  for(let i=0;i<path.length;i++){
   const a=points[i],b=points[i+1],last=i===path.length-1;
-  const jump=Math.hypot(b.x-a.x,b.y-a.y)>21;
+  const transfer=last&&next.steps?.thirdDouble&&i===next.steps.steps;
+  if(transfer){
+   elapsed+=450;
+   frames.push({...frames.at(-1),offset:elapsed});
+  }
+  const jump=transfer||Math.hypot(b.x-a.x,b.y-a.y)>21;
   const duration=jump?700:step*(last?1.18:1);
   // Sample an arc between actual cell centers. Endpoints also account for shared spaces.
   for(let k=i?1:0;k<=16;k++){
@@ -622,6 +636,16 @@ async function walk(m,player,next,path){
   }
   elapsed+=duration;
   effects.cue('step',Math.max(0,elapsed-60)/1000,(last ? .85 : 1)+Math.random()*.1);
+  if(path[i]===0&&next.steps?.startBonus&&(next.steps.tax||next.steps.thirdDouble)){
+   // Show the credit on the way past Start, before the final balance appears.
+   const tag=document.createElement('span');
+   tag.className='startCredit';
+   tag.textContent='Старт +'+money(next.steps.startBonus);
+   board.append(tag);
+   animatePart(m,tag,[{opacity:0,translate:'0 8px'},{opacity:1,translate:'0 0'}],
+    {delay:elapsed-70,duration:160,fill:'both',easing:'ease-out'});
+   effects.cue('credit',elapsed/1000);
+  }
   const glow='inset 0 0 0 .45cqw '+pawnColors[player.color];
   animatePart(m,cells[i],[{boxShadow:'inset 0 0 0 0 transparent'},{boxShadow:glow,filter:'brightness(1.13)',offset:.33},{boxShadow:'inset 0 0 0 0 transparent'}],{delay:elapsed-135,duration:410});
  }

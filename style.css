@@ -159,6 +159,12 @@ dialog h2{font-size:24px}
 .invite .code{font:600 clamp(13px,1.15vw,16px)/1.6 Consolas,monospace;margin-top:6px;user-select:all;word-break:break-all;color:#006655}.invite button.secondary{margin-top:9px}
 .turn{background:#f4f8f3;padding:18px;border:1px solid #e1ebe3;border-radius:17px;gap:11px}
 .turnname .pawn{height:40px;width:32px}.turnname h3{overflow-wrap:anywhere}
+.startCredit{position:absolute;z-index:7;right:1%;bottom:18%;padding:5px 10px;pointer-events:none;border-radius:12px;color:white;background:var(--green);font-size:clamp(12px,2cqw,17px);font-weight:800;box-shadow:0 3px 9px #14382940}
+.taxReceipt{display:grid;gap:5px;font-size:14px;font-variant-numeric:tabular-nums}
+.taxReceipt b{white-space:nowrap}
+.taxReceipt>div:first-child b{color:#006454}
+.taxReceipt>div:nth-child(2) b{color:#a14032}
+.taxReceipt>div:last-child{border-top:1px solid #cddfd4;padding-top:5px;font-weight:700}
 .result{font-size:14px;white-space:nowrap}.turn h2{font-size:22px;letter-spacing:-.03em}.turn p{font-size:15px;overflow-wrap:anywhere}
 .play{padding:21px;gap:13px}.play .secondary{font-size:15px;min-height:43px;padding:10px}
 .play .list{gap:2px}.play .list button{padding:6px 9px}

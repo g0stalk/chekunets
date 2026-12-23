@@ -105,11 +105,32 @@ test('Client loads room link, table, cards and dice from the supplied data',()=>
  route(25,5);
  run('after.steps=null;after.players[0].pos=10;after.players[0].jail=1;after.rolls++;after.dice=[3,2]');
  assert.deepEqual(Array.from(run('motionPath(before,after)')),[26,27,28,29,30,10]);
- run('after.dice=[2,2];before.doubles=2');
+ run('before.players[0].pos=26;after.dice=[2,2];before.doubles=2');
+ assert.deepEqual(Array.from(run('motionPath(before,after)')),[27,28,29,30,10]);
+ run('before.players[0].pos=9;before.phase="card";before.card=30;after.rolls=before.rolls');
  assert.deepEqual(Array.from(run('motionPath(before,after)')),[10]);
  run('before.players[0].pos=10;before.players[0].jail=1;after.players[0].jail=2');
  assert.deepEqual(Array.from(run('motionPath(before,after)')),[]);
 
+ run('S.players[0].pos=37;S.doubles=2;before=structuredClone(S);random=()=>2;act(S,0,{cmd:"roll"});render()');
+ assert.deepEqual(Array.from(run('motionPath(before,S)')),[38,39,0,1,2,3,10]);
+ const receipt=nodes.get('#panel').innerHTML;
+ assert.match(receipt,/Третий дубль/);
+ run('S.rev=before.rev+1');
+ assert.equal(run('effects.changes(before,S).type'),'jail');
+ assert.match(receipt,/Изолятор/);
+ assert.match(receipt,/За проход через старт.*\+20\s000[\s\S]*?Налог.*−20\s000[\s\S]*?Баланс.*150\s000/);
+ assert.doesNotMatch(receipt,/ещё один ход/);
+ run('act(S,0,{cmd:"end"});render()');
+ assert.doesNotMatch(nodes.get('#panel').innerHTML,/taxReceipt|Третий дубль/);
+ run('S.players[1].pos=37;before=structuredClone(S);act(S,1,{cmd:"roll"});S.rev++;render()');
+ assert.equal(run('effects.changes(before,S).type'),'debit');
+ assert.match(nodes.get('#panel').innerHTML,/taxReceipt/);
+ run('S=structuredClone(before);current(S).pos=4;S.doubles=2;before=structuredClone(S);act(S,1,{cmd:"roll"})');
+ assert.deepEqual(Array.from(run('motionPath(before,S)')),[5,6,7,8,9,10]);
+ assert.equal(run('current(S).jail'),1);
+ run('S=structuredClone(before);current(S).pos=10;before=structuredClone(S);act(S,1,{cmd:"roll"})');
+ assert.deepEqual(Array.from(run('motionPath(before,S)')),[11,12,13,14,15,16,10]);
 });
 test('HTTP handler serves the board, assets and multiplayer requests',async t=>{
  const app=buildService(':memory:'),server=makeServer(app);t.after(()=>{server.close();app.close()});
@@ -180,6 +201,144 @@ test('Audio respects mute, cancels playback and works without Web Audio',()=>{
 });
 
 const {act,addPlayer,newRoom,rematch}=require('./rules.js');
+function withDice(t,a,b,play){
+ const dice=[a,b];
+ const stub=t.mock.method(globalThis.crypto,'getRandomValues',arr=>{
+  assert.ok(dice.length);
+  arr[0]=dice.shift()-1;
+  return arr;
+ });
+ try{return play()}finally{stub.mock.restore()}
+}
+function rollAt(t,s,a,b){
+ withDice(t,a,b,()=>act(s,s.turn,{cmd:'roll'}));
+ assert.deepEqual(s.dice,[a,b]);
+}
+function position(pos,cash=100000){
+ const s=newRoom(true);
+ addPlayer(s,'a','А',0);addPlayer(s,'b','Б',1);
+ act(s,0,{cmd:'start'});
+ Object.assign(s.players[0],{pos,cash});
+ return s;
+}
+test('Passing Start pays once before the tax even with no money',t=>{
+ for(const cash of [0,100000]){
+  const s=position(38,cash);
+  rollAt(t,s,2,3);
+  assert.equal(s.players[0].pos,3);
+  assert.equal(s.players[0].cash,cash);
+  assert.equal(s.phase,'end');assert.equal(s.bills.length,0);
+  assert.equal(s.steps.startBonus,20000);
+  assert.equal(s.log.filter(e=>e.includes('проход через старт')).length,1);
+  assert.match(s.log[0],/Налог\s+−20\s000/);
+  assert.ok(s.log.findIndex(e=>/старт\s+\+20\s000/.test(e))>0);
+  assert.match(s.notice,/\+20\s000.*−20\s000/);
+  act(s,0,{cmd:'end'});
+  assert.equal(s.steps,null);assert.equal(s.players[0].cash,cash);
+ }
+});
+test('Leaving Start is not a new lap, landing on Start pays once',t=>{
+ const first=position(0);
+ rollAt(t,first,1,2);
+ assert.equal(first.players[0].cash,80000);assert.equal(first.phase,'end');
+ assert.doesNotMatch(first.notice,/\+/);
+ const poor=position(0,10000);
+ rollAt(t,poor,1,2);
+ assert.equal(poor.phase,'debt');assert.equal(poor.bills[0].n,20000);
+ const exact=position(37);
+ rollAt(t,exact,1,2);
+ assert.equal(exact.players[0].cash,120000);assert.equal(exact.players[0].pos,0);
+ act(exact,0,{cmd:'end'});assert.equal(exact.players[0].cash,120000);
+});
+test('Third consecutive double walks the full distance before jail and ends the turn',t=>{
+ const s=position(8);
+ for(const n of [1,2]){
+  rollAt(t,s,n,n);
+  assert.equal(s.extra,true);assert.equal(s.doubles,n);
+  if(s.phase==='buy')act(s,0,{cmd:'buy'});
+  act(s,0,{cmd:'end'});assert.equal(s.turn,0);
+ }
+ rollAt(t,s,4,4);
+ assert.equal(s.players[0].pos,10);assert.equal(s.players[0].jail,1);
+ assert.equal(s.steps.start,14);assert.equal(s.steps.steps,8);
+ assert.equal(s.steps.thirdDouble,true);assert.equal(s.extra,false);assert.equal(s.phase,'end');
+ assert.equal(s.lots[22].owner,-1);assert.equal(s.doubles,0);
+ assert.throws(()=>act(structuredClone(s),0,{cmd:'buy'}));
+ act(s,0,{cmd:'end'});assert.equal(s.turn,1);assert.equal(s.doubles,0);
+});
+test('A third double can cross Start onto Tax or land on Go to Jail',t=>{
+ const s=position(37,0);
+ s.doubles=2;
+ rollAt(t,s,3,3);
+ assert.equal(s.players[0].pos,10);assert.equal(s.players[0].jail,1);
+ assert.equal(s.steps.taxTile,3);assert.equal(s.players[0].cash,0);
+ assert.equal(s.phase,'end');assert.equal(s.extra,false);
+ assert.equal(s.steps.startBonus,20000);
+ const jailed=position(26);
+ jailed.doubles=2;
+ rollAt(t,jailed,2,2);
+ assert.equal(jailed.players[0].pos,10);assert.equal(jailed.players[0].jail,1);
+ assert.equal(jailed.extra,false);assert.equal(jailed.phase,'end');
+ assert.equal(jailed.log.filter(x=>x.includes('отправляется в изолятор')).length,1);
+});
+test('Third double skips card and purchase prompts and does not count the jump as a lap',t=>{
+ const s=position(27);s.doubles=2;
+ const event=s.event.slice();
+ rollAt(t,s,3,3);
+ assert.equal(s.players[0].pos,10);assert.equal(s.players[0].cash,100000);
+ assert.equal(s.phase,'end');assert.equal(s.card,undefined);assert.deepEqual(s.event,event);
+ const crossed=position(39);crossed.doubles=2;
+ rollAt(t,crossed,1,1);
+ assert.equal(crossed.players[0].cash,120000);assert.equal(crossed.players[0].jail,1);
+ assert.equal(crossed.lots[1].owner,-1);assert.equal(crossed.phase,'end');
+});
+test('Third double settles rent once and keeps jail status through debt resolution',t=>{
+ const s=position(35,0);s.doubles=2;s.lots[39].owner=1;s.lots[37].owner=0;
+ const owed=tiles[39].rent[0];
+ rollAt(t,s,2,2);
+ assert.equal(s.phase,'debt');assert.equal(s.players[0].jail,1);
+ assert.equal(s.bills[0].n,owed);assert.equal(s.players[0].pos,10);
+ act(s,0,{cmd:'mortgage',i:37});
+ assert.equal(s.players[1].cash,150000+owed);
+ assert.equal(s.players[0].cash,tiles[37].loan-owed);
+ assert.equal(s.phase,'end');assert.equal(s.players[0].jail,1);
+ act(s,0,{cmd:'end'});assert.equal(s.turn,1);
+});
+test('A card bonus and a double to leave jail do not award another throw',t=>{
+ const bonus=position(37);
+ bonus.phase='bonus';bonus.doubles=2;
+ rollAt(t,bonus,3,3);
+ assert.equal(bonus.players[0].pos,3);assert.equal(bonus.extra,false);
+ assert.equal(bonus.steps.thirdDouble,undefined);
+ assert.equal(bonus.players[0].cash,100000);
+ const release=position(10);
+ release.players[0].jail=1;
+ rollAt(t,release,2,2);
+ assert.equal(release.players[0].pos,14);
+ assert.equal(release.players[0].jail,0);
+ assert.equal(release.extra,false);
+});
+test('Online players see identical Start and tax amounts after three doubles, even on reconnect',t=>{
+ const {go,view}=group(t,2);
+ const roll=(i,a,b)=>withDice(t,a,b,()=>go(i,'roll').state);
+ go(0,'start');
+ roll(0,5,6);go(0,'buy');go(0,'end');
+ roll(1,1,2);go(1,'end');
+ for(const dest of [21,31]){
+  const step=roll(0,5,5);
+  assert.equal(step.players[0].pos,dest);assert.equal(step.extra,true);
+  go(0,'buy');go(0,'end');
+ }
+ const prev=view(1).state;
+ const s=roll(0,6,6);
+ assert.equal(s.turn,0);assert.equal(s.players[0].pos,10);assert.equal(s.players[0].jail,1);
+ assert.equal(s.steps.steps,12);assert.equal(s.steps.thirdDouble,true);assert.equal(s.steps.taxTile,3);
+ assert.equal(s.players[0].cash,prev.players[0].cash);
+ assert.equal(s.steps.startBonus,20000);assert.equal(s.steps.tax,20000);
+ assert.deepEqual(view(1).state,s);assert.deepEqual(view(0).state,s);
+ assert.throws(()=>go(0,'roll'));
+ assert.equal(go(0,'end').state.turn,1);
+});
 function startAuction(size){
  const s=newRoom(true);
  for(let i=0;i<size;i++)addPlayer(s,String(i),'Игрок '+i,i);

@@ -123,27 +123,44 @@ function nextTurn(s){
  do{s.turn=(s.turn+1)%s.players.length;if(!s.turn)s.round++}while(current(s).out);
  s.phase='roll';s.extra=false;s.doubles=0;s.notice='';s.dice=[];s.steps=null;
 }
-function lock(s){
- const p=current(s);s.steps=null;p.pos=10;p.jail=1;s.extra=false;s.doubles=0;s.phase='end';addLog(s,p.name+' отправляется в изолятор');
+function lock(s,trace=null){
+ const p=current(s);
+ s.steps=trace;p.pos=10;p.jail=1;s.extra=false;s.doubles=0;s.phase='end';
+ addLog(s,p.name+' отправляется в изолятор');
 }
-function move(s,steps){
+function move(s,steps,thirdDouble=false){
  const p=current(s);
  s.steps={player:s.turn,start:p.pos,steps};
- if(p.pos+steps>=40)credit(s,s.turn,20000,'проход через старт');
- p.pos=(p.pos+steps+40)%40;
+ if(p.pos+steps>=tiles.length){
+  s.steps.startBonus=200*unit;
+  credit(s,s.turn,s.steps.startBonus,'проход через старт');
+ }
+ p.pos=(p.pos+steps+tiles.length)%tiles.length;
  const t=tiles[p.pos],l=s.lots[p.pos];
  s.phase='end';addLog(s,p.name+' · '+t.name);
+ // A third double settles automatic payments, but never opens a purchase or a card.
+ if(thirdDouble)s.steps.thirdDouble=true;
  if(t.group!=null){
-  if(l.owner<0)s.phase='buy';
+  if(l.owner<0){if(!thirdDouble)s.phase='buy'}
   else if(l.owner!==s.turn)bill(s,s.turn,rent(s,t),'Рента · '+t.name,l.owner);
- }else if(t.kind==='jail')lock(s);
+ }else if(t.kind==='jail'&&!thirdDouble)lock(s);
  else if(t.kind==='tax'){
   if(t.id===8&&p.held.includes(20)){returnCard(s,p,20);addLog(s,'«Страховой резерв» отменяет сбор')}
-  else bill(s,s.turn,t.price,t.name);
- }else if(['fund','event'].includes(t.kind)){
+  else{
+   bill(s,s.turn,t.price,t.name);
+   if(s.steps.startBonus){
+    s.steps.tax=t.price;
+    s.steps.taxTile=t.i;
+   }
+  }
+ }else if(!thirdDouble&&['fund','event'].includes(t.kind)){
   s.card=s[t.kind].shift();s.phase='card';
  }
+ if(thirdDouble)lock(s,s.steps);
  settle(s);
+ if(s.steps?.tax&&s.phase==='end'){
+  s.notice='Проход через старт +'+money(s.steps.startBonus)+' · '+t.name+' −'+money(s.steps.tax);
+ }
 }
 function returnCard(s,p,id){
  check(p.held.includes(id));p.held.splice(p.held.indexOf(id),1);s[id<25?'fund':'event'].push(id);
@@ -183,7 +200,10 @@ function throwDice(s){
    else if(p.jail<3){p.jail++;s.phase='end';addLog(s,'Дубль не выпал. Фишка остаётся в изоляторе');return}
    else{s.phase='forcedMove';bill(s,s.turn,5000,'Выход из изолятора');settle(s);return}
   }else if(same){
-   if(++s.doubles===3){lock(s);return}
+   if(++s.doubles===3){
+    addLog(s,'Третий дубль подряд · после движения в изолятор');
+    return move(s,sum(s),true);
+   }
    s.extra=true;
   }
  }

@@ -81,6 +81,7 @@ const effects=(()=>{
   else if(b.phase==='auction')type=a.phase==='auction'?'bid':'auction';
   else if(lot&&a.lots[i].owner<0&&lot.owner>=0)type=a.phase==='auction'?'sold':'buy';
   else if(lot&&lot.b>a.lots[i].b)type='build';
+  else if(b.steps?.tax&&b.phase==='end')type='debit';
   else if(cash.some(Boolean))type=cash[b.turn]>0?'credit':'debit';
   else if(b.phase==='buy'&&a.phase!=='buy')type='land';
   return {type,lots,cash};
